@@ -37,8 +37,7 @@ jobs:
         run: |
           package_version=$(node -p 'require("./package.json").version')
           test "v${package_version}" = "$GITHUB_REF_NAME"
-          bun run check
-          bun run test:integration
+          scripts/verify --full
 
       - name: Check registry
         id: registry

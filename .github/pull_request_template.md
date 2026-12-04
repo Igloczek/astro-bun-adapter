@@ -4,6 +4,5 @@
 
 ## Verification
 
-- [ ] `bun run check`
-- [ ] `bun run test:integration` when runtime behavior changed
+- [ ] `scripts/verify` (the same gate CI runs)
 - [ ] README and changelog updated when the public API changed

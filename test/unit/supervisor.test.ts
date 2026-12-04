@@ -1,11 +1,4 @@
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  describe,
-  expect,
-  test,
-} from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -55,14 +48,12 @@ await supervise({
   );
 });
 
-afterEach(async () => {
+afterAll(async () => {
+  // Tests run concurrently, so a failed test's supervisor is only killed here.
   for (const child of running.splice(0)) {
     child.kill("SIGKILL");
     await child.exited;
   }
-});
-
-afterAll(async () => {
   await rm(directory, { recursive: true, force: true });
 });
 
@@ -114,7 +105,9 @@ function startSupervisor(env: Record<string, string>) {
   };
 }
 
-describe("supervise", () => {
+// Each test spawns its own supervisor and waits on real restart delays, so
+// they run concurrently.
+describe.concurrent("supervise", () => {
   test("starts indexed workers and forwards SIGTERM to them", async () => {
     const supervisor = startSupervisor({});
     const started = await supervisor.waitFor(workers, "started ");
