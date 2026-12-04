@@ -48,6 +48,8 @@ These belong to the reverse proxy or CDN, only help static sites, or have nothin
 ## Working rules
 
 - Code changes go through a PR with a regression test.
-- Requirements and commands are in [CONTRIBUTING.md](./CONTRIBUTING.md). Run `bun run check` before committing code.
+- Requirements and commands are in [CONTRIBUTING.md](./CONTRIBUTING.md). `scripts/verify` is the one verification entrypoint, and CI runs the same script: `scripts/verify --changed` while iterating (format, lint, typecheck, unit tests affected since `origin/main`), and the full `scripts/verify` before pushing. Push only locally green code; don't use CI as a test loop.
+- Unit tests run with `bun test --parallel`, so each file runs in its own isolated worker. Keep test files independent: no shared ports, fixed temp paths or global state across files. Tests in `test/unit/supervisor.test.ts` also run concurrently with each other, so give each test its own files and env.
+- `--changed` follows imports, so it misses tests that read files from disk (`bun.lock`, `package.json`, fixtures). Use the full run for dependency, packaging or fixture changes.
 - The README comparison table is a single table with no notes. Every cell about another adapter must come from actually installing and running it, not from its peer range or README. Keep the wording fair to other maintainers. When a gap closes here, update this adapter's column in the same change.
 - Never publish a security vulnerability found in another adapter. Report it privately to its maintainers.

@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# The repository's verification entrypoint. CI runs it too, so a green local
+# `scripts/verify` means a green CI run on the same toolchain.
+#
+#   scripts/verify [--full]   Everything CI runs: format, lint, typecheck,
+#                             unit tests, build, package and integration checks.
+#   scripts/verify --changed  Fast iteration: format, lint, typecheck and the
+#                             unit tests affected by changes against
+#                             $VERIFY_BASE (default origin/main).
+#   scripts/verify --integration
+#                             Only the packed Astro fixture; CI's version
+#                             matrix sets ASTRO_VERSION for it.
+set -euo pipefail
+
+mode="${1:---full}"
+case "$mode" in
+  --full | --changed | --integration) ;;
+  -h | --help)
+    sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
+    exit 0
+    ;;
+  *)
+    echo "Unknown option: $mode (expected --full, --changed or --integration)" >&2
+    exit 2
+    ;;
+esac
+
+cd "$(dirname "$0")/.."
+
+# Nothing here opens a display; an inherited one only slows tools that probe it.
+unset DISPLAY
+
+# Temporary fixtures (the integration site's install and builds) are faster in
+# memory. Use /dev/shm on Linux when it is writable, roomy (Docker's default is
+# 64 MB) and allows executables: the fixture runs its installed binaries, and
+# containers often mount /dev/shm noexec. macOS has no /dev/shm and keeps its
+# own TMPDIR.
+if [ -d /dev/shm ] && [ -w /dev/shm ] &&
+  [ "$(df -Pk /dev/shm | awk 'NR == 2 { print $4 }')" -gt 1048576 ]; then
+  shm="$(mktemp -d /dev/shm/astro-bun-verify.XXXXXX)"
+  printf '#!/bin/sh\n' >"$shm/probe" && chmod +x "$shm/probe"
+  if "$shm/probe" 2>/dev/null; then
+    rm "$shm/probe"
+    export TMPDIR="$shm"
+    trap 'rm -rf "$TMPDIR"' EXIT
+  else
+    rm -rf "$shm"
+  fi
+fi
+
+step() {
+  local name="$1"
+  shift
+  local start=$SECONDS
+  [ -z "${GITHUB_ACTIONS:-}" ] || echo "::group::$name"
+  "$@"
+  [ -z "${GITHUB_ACTIONS:-}" ] || echo "::endgroup::"
+  echo "✓ $name ($((SECONDS - start))s)" >&2
+}
+
+if [ "$mode" = --integration ]; then
+  step integration bun run test:integration
+  exit 0
+fi
+
+step format bun run format:check
+step lint bun run lint
+step typecheck bun run typecheck
+
+if [ "$mode" = --changed ]; then
+  base="${VERIFY_BASE:-origin/main}"
+  step "unit tests changed since $base" \
+    bun test --parallel "--changed=$base" test/unit
+  exit 0
+fi
+
+step "unit tests" bun run test:unit
+step build bun run build
+step package bun run test:package
+step integration bun run test:integration
