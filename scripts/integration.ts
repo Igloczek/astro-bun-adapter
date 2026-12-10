@@ -51,9 +51,13 @@ async function readFirstLine(stream: ReadableStream<Uint8Array>) {
   return value.split("\n", 1)[0] ?? "";
 }
 
-async function startRunner(mode: "middleware" | "standalone", entry: string) {
-  const process = Bun.spawn(["bun", "runner.ts"], {
-    cwd: site,
+async function startRunner(
+  mode: "middleware" | "standalone",
+  entry: string,
+  cwd = site,
+) {
+  const process = Bun.spawn(["bun", path.join(site, "runner.ts")], {
+    cwd,
     env: {
       ...Bun.env,
       ADAPTER_MODE: mode,
@@ -681,49 +685,54 @@ async function rawRequest(
   extraHeaders: Record<string, string> = {},
   host = "localhost",
 ) {
-  return new Promise<{ status: number; body: string }>((resolve, reject) => {
-    let response = "";
-    const decoder = new TextDecoder();
-    const headers = [
-      `GET ${requestPath} HTTP/1.1`,
-      `Host: ${host}`,
-      ...Object.entries(extraHeaders).map(
-        ([name, value]) => `${name}: ${value}`,
-      ),
-      "Connection: close",
-      "",
-      "",
-    ].join("\r\n");
-    void Bun.connect({
-      hostname: "127.0.0.1",
-      port,
-      socket: {
-        open(socket) {
-          socket.write(headers);
+  return new Promise<{ status: number; head: string; body: string }>(
+    (resolve, reject) => {
+      let response = "";
+      const decoder = new TextDecoder();
+      const headers = [
+        `GET ${requestPath} HTTP/1.1`,
+        `Host: ${host}`,
+        ...Object.entries(extraHeaders).map(
+          ([name, value]) => `${name}: ${value}`,
+        ),
+        "Connection: close",
+        "",
+        "",
+      ].join("\r\n");
+      void Bun.connect({
+        hostname: "127.0.0.1",
+        port,
+        socket: {
+          open(socket) {
+            socket.write(headers);
+          },
+          data(_socket, data) {
+            response += decoder.decode(data, { stream: true });
+          },
+          error(_socket, error) {
+            reject(error);
+          },
+          close() {
+            const match = /^HTTP\/1\.[01] (\d{3})/.exec(response);
+            if (!match?.[1]) {
+              reject(
+                new Error(
+                  "Connection closed before an HTTP status was received",
+                ),
+              );
+              return;
+            }
+            const split = response.indexOf("\r\n\r\n");
+            resolve({
+              status: Number(match[1]),
+              head: split === -1 ? response : response.slice(0, split),
+              body: split === -1 ? "" : response.slice(split + 4),
+            });
+          },
         },
-        data(_socket, data) {
-          response += decoder.decode(data, { stream: true });
-        },
-        error(_socket, error) {
-          reject(error);
-        },
-        close() {
-          const match = /^HTTP\/1\.[01] (\d{3})/.exec(response);
-          if (!match?.[1]) {
-            reject(
-              new Error("Connection closed before an HTTP status was received"),
-            );
-            return;
-          }
-          const split = response.indexOf("\r\n\r\n");
-          resolve({
-            status: Number(match[1]),
-            body: split === -1 ? "" : response.slice(split + 4),
-          });
-        },
-      },
-    }).catch(reject);
-  });
+      }).catch(reject);
+    },
+  );
 }
 
 async function assertImageIgnoresHost(
@@ -868,6 +877,15 @@ async function testStandalone() {
     assert.match(await response.text(), /prerendered fixture/);
     assert.ok(response.headers.get("content-security-policy"));
 
+    // The file a prerendered page was written to is the same page.
+    response = await fetch(`${runner.baseUrl}/static/index.html`);
+    assert.equal(response.status, 200);
+    assert.match(await response.text(), /prerendered fixture/);
+    assert.ok(
+      response.headers.get("content-security-policy"),
+      "a direct request for a prerendered .html file must get its page's headers",
+    );
+
     response = await fetch(`${runner.baseUrl}/range.txt`, { method: "HEAD" });
     assert.equal(response.status, 200);
     assert.ok(Number(response.headers.get("content-length")) > 0);
@@ -938,6 +956,94 @@ async function testStandalone() {
 
     const port = Number(new URL(runner.baseUrl).port);
     assert.notEqual(await rawStatus(port, "/%2e%2e%2fserver/entry.mjs"), 200);
+
+    // trailingSlash "never" drops the slash of a directory, but "//static/"
+    // must not become "Location: //static", which browsers read as a host.
+    const { head } = await rawRequest(port, "//static/");
+    assert.doesNotMatch(
+      head,
+      /^location:\s*[/\\]{2}/im,
+      "a scheme-relative path must not be echoed into Location",
+    );
+  } finally {
+    await runner.stop();
+  }
+}
+
+/** Files under `directory` whose contents include `needle`. */
+async function filesContaining(directory: string, needle: string) {
+  const entries = await readdir(directory, {
+    recursive: true,
+    withFileTypes: true,
+  });
+  return entries
+    .filter((entry) => entry.isFile())
+    .map((entry) => path.join(entry.parentPath, entry.name))
+    .filter((file) => readFileSync(file, "utf8").includes(needle));
+}
+
+// Astro 7.5's portable build output: build in one directory, run `dist/` from
+// another with its own node_modules next to it, as a CI artifact or a Docker
+// stage copy does. Nothing may still point at the build directory.
+async function testPortableOutput() {
+  const { version } = (await Bun.file(
+    path.join(site, "node_modules/astro/package.json"),
+  ).json()) as { version: string };
+  if (Bun.semver.order(version, "7.5.0") < 0) {
+    // Astro itself located the build output by absolute path before 7.5.
+    console.log(`Skipping the portable output check: Astro ${version}.`);
+    return;
+  }
+  const deployed = path.join(temporary, "deployed");
+  const modules = path.join(deployed, "node_modules");
+  await mkdir(modules, { recursive: true });
+  for (const entry of await readdir(path.join(site, "node_modules"))) {
+    if (entry.startsWith(".")) continue;
+    await symlink(
+      path.join(site, "node_modules", entry),
+      path.join(modules, entry),
+    );
+  }
+  await rename(path.join(site, "relocated-dist"), path.join(deployed, "dist"));
+
+  // Astro keeps source paths as metadata (`$$file`); what the server reads
+  // at runtime, the output directories and the session store, must not be
+  // build-machine paths.
+  for (const buildPath of ["dist/client", "node_modules"]) {
+    assert.deepEqual(
+      await filesContaining(
+        path.join(deployed, "dist/server"),
+        path.join(site, buildPath),
+      ),
+      [],
+      `the server build must not embed the build path of ${buildPath}`,
+    );
+  }
+
+  const buildSessions = path.join(site, "node_modules/.astro/sessions");
+  await rm(buildSessions, { recursive: true, force: true });
+  const runner = await startRunner(
+    "standalone",
+    "dist/server/entry.mjs",
+    deployed,
+  );
+  try {
+    let response = await fetch(`${runner.baseUrl}/session`);
+    assert.equal(response.status, 200);
+    assert.match(await response.text(), />bun<\/body>/);
+    assert.ok(
+      existsSync(path.join(modules, ".astro/sessions")),
+      "sessions must be stored next to the deployed output",
+    );
+    assert.ok(
+      !existsSync(buildSessions),
+      "sessions must not be stored in the build directory",
+    );
+
+    response = await fetch(`${runner.baseUrl}/static`);
+    assert.equal(response.status, 200);
+    assert.match(await response.text(), /prerendered fixture/);
+    assert.ok(response.headers.get("content-security-policy"));
   } finally {
     await runner.stop();
   }
@@ -1145,6 +1251,7 @@ try {
   ) as unknown[];
   assert.ok(headers.length > 0, "Astro did not emit static CSP headers");
   await testStandalone();
+  await testPortableOutput();
 
   await run(["bunx", "astro", "build"], site, { ADAPTER_MODE: "middleware" });
   await testMiddleware();

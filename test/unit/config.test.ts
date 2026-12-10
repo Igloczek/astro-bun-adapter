@@ -6,6 +6,7 @@ import {
   normalizeIdleTimeout,
   normalizeUserOptions,
   runtimeOptions,
+  sessionsBase,
 } from "../../src/config.ts";
 
 describe("adapter options", () => {
@@ -68,5 +69,45 @@ describe("adapter options", () => {
       server: { host: false, port: 4321 },
     } as never);
     expect(options.shutdownTimeout).toBe(60);
+  });
+
+  test("embeds output paths relative to the server output, not the build machine", () => {
+    const options = runtimeOptions({ mode: "standalone" }, {
+      root: new URL("file:///project/"),
+      build: {
+        client: new URL("file:///project/dist/client/"),
+        server: new URL("file:///project/dist/server/"),
+      },
+      server: { host: false, port: 4321 },
+    } as never);
+    expect(options.client).toBe("../client");
+    expect(options.server).toBe("server");
+    expect(JSON.stringify(options)).not.toContain("/project");
+  });
+});
+
+describe("default session storage", () => {
+  const config = {
+    root: new URL("file:///project/"),
+    cacheDir: new URL("file:///project/node_modules/.astro/"),
+  };
+
+  test("is relative to the project in a build, so deployed output uses its own", () => {
+    expect(sessionsBase(config, "build")).toBe("node_modules/.astro/sessions");
+  });
+
+  test("stays absolute for the dev server, which resolves from its own cwd", () => {
+    expect(sessionsBase(config, "dev")).toBe(
+      "/project/node_modules/.astro/sessions",
+    );
+  });
+
+  test("stays absolute for a cache directory outside the project", () => {
+    expect(
+      sessionsBase(
+        { ...config, cacheDir: new URL("file:///var/cache/astro/") },
+        "build",
+      ),
+    ).toBe("/var/cache/astro/sessions");
   });
 });

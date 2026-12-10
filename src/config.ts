@@ -1,4 +1,6 @@
 import { isIP } from "node:net";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { AstroError } from "astro/errors";
 
@@ -105,15 +107,47 @@ export function normalizeUserOptions(userOptions: UserOptions): UserOptions {
   };
 }
 
+function toPosix(value: string) {
+  return value.split(path.sep).join("/");
+}
+
+/**
+ * Where the default filesystem session driver stores sessions. A build uses a
+ * path relative to the project root, which resolves against the working
+ * directory at runtime, so a deployed `dist/` stores them in the
+ * `node_modules/` next to it, as `@astrojs/node` does. The dev server keeps
+ * the absolute path, and so does a cache directory outside the project.
+ */
+export function sessionsBase(
+  astroConfig: Pick<import("astro").AstroConfig, "cacheDir" | "root">,
+  command: string,
+): string {
+  const absolute = fileURLToPath(new URL("sessions", astroConfig.cacheDir));
+  if (command === "dev") return absolute;
+  const relative = path.relative(fileURLToPath(astroConfig.root), absolute);
+  const outside =
+    relative === ".." ||
+    relative.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(relative);
+  if (!relative || outside) return absolute;
+  return toPosix(relative);
+}
+
 export function runtimeOptions(
   userOptions: UserOptions,
   astroConfig: import("astro").AstroConfig,
 ): Options {
-  const client = astroConfig.build.client?.toString();
-  const server = astroConfig.build.server?.toString();
-  if (!client || !server) {
+  if (!astroConfig.build.client || !astroConfig.build.server) {
     optionError("Astro did not provide build.client and build.server URLs.");
   }
+  // Only paths relative to the server output reach the bundle, so the
+  // output runs from wherever it is deployed, not just where it was built.
+  const serverDir = fileURLToPath(astroConfig.build.server);
+  const client =
+    toPosix(
+      path.relative(serverDir, fileURLToPath(astroConfig.build.client)),
+    ) || ".";
+  const server = path.basename(serverDir);
 
   return {
     ...userOptions,

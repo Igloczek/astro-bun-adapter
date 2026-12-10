@@ -1,6 +1,4 @@
 // Structurally based on @astrojs/node, MIT licensed by the Astro contributors.
-import { fileURLToPath } from "node:url";
-
 import { sessionDrivers } from "astro/config";
 import type { AstroIntegration } from "astro";
 
@@ -8,6 +6,7 @@ import {
   normalizeUserOptions,
   PACKAGE_NAME,
   runtimeOptions,
+  sessionsBase,
 } from "./config.js";
 import {
   findImageEndpointRoute,
@@ -79,7 +78,7 @@ export default function createIntegration(
           logger.info("Enabling sessions with filesystem storage");
           session = {
             driver: sessionDrivers.fsLite({
-              base: fileURLToPath(new URL("sessions", astroConfig.cacheDir)),
+              base: sessionsBase(astroConfig, command),
             }),
             cookie: session?.cookie,
             ttl: session?.ttl,

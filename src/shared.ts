@@ -12,11 +12,10 @@ function appendForwardSlash(value: string) {
 }
 
 export function resolveClientDir(options: Options): string {
-  const relativePath = path.relative(
-    fileURLToPath(new URL(options.server)),
-    fileURLToPath(new URL(options.client)),
-  );
-  const serverFolder = path.basename(options.server);
+  // `client` is relative to the server output directory, such as "../client",
+  // and `server` is that directory's name.
+  const relativePath = options.client;
+  const serverFolder = options.server;
   let serverEntryFolderUrl = path.dirname(import.meta.url);
   let previous = "";
 

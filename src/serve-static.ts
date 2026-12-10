@@ -21,6 +21,14 @@ function isInternalPath(value: string) {
   );
 }
 
+/**
+ * Browsers read `//host` and `/\\host` as another host, so such a path must
+ * never be echoed into `Location`.
+ */
+function isSchemeRelativePath(value: string) {
+  return value.slice(0, 2).replaceAll("\\", "/") === "//";
+}
+
 function isInside(root: string, candidate: string) {
   return candidate === root || candidate.startsWith(`${root}${path.sep}`);
 }
@@ -235,7 +243,13 @@ export function createStaticHandler(
 
     if (headersMap?.length) {
       const routeData = app.match(request, true);
-      if (routeData?.prerender) {
+      // A direct request for a prerendered page's output file, such as
+      // `/docs/index.html`, matches no route but serves that page.
+      const isHtmlFile =
+        !routeData &&
+        urlPath.endsWith(".html") &&
+        (initialPath?.stat.isFile() ?? false);
+      if (routeData?.prerender || isHtmlFile) {
         const requestRoute = normalizedRoutePath(app.removeBase(urlPath));
         const matchedRoute = headersMap.find(
           (entry) => normalizedRoutePath(entry.pathname) === requestRoute,
@@ -248,7 +262,12 @@ export function createStaticHandler(
 
     switch (app.manifest.trailingSlash) {
       case "never":
-        if (isDirectory && urlPath !== "/" && hasSlash) {
+        if (
+          isDirectory &&
+          urlPath !== "/" &&
+          hasSlash &&
+          !isSchemeRelativePath(urlPath)
+        ) {
           return redirect(`${urlPath.slice(0, -1)}${url.search}`);
         }
         if (isDirectory && !hasSlash) pathname = `${urlPath}/index.html`;
