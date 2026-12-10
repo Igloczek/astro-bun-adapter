@@ -7,35 +7,27 @@ import { PACKAGE_NAME } from "./config.js";
 
 export const STATIC_HEADERS_FILE = "_headers.json";
 
-function appendForwardSlash(value: string) {
-  return value.endsWith("/") ? value : `${value}/`;
-}
+export function resolveClientDir(
+  options: Options,
+  entryUrl: string = import.meta.url,
+): string {
+  // `client` is relative to the server output directory, such as "../client",
+  // and `server` is that directory's name. Walk file-system paths, not URLs:
+  // a name like "my server" is percent-encoded in a URL.
+  const serverFolder = options.server;
+  let serverDir = path.dirname(fileURLToPath(entryUrl));
 
-export function resolveClientDir(options: Options): string {
-  const relativePath = path.relative(
-    fileURLToPath(new URL(options.server)),
-    fileURLToPath(new URL(options.client)),
-  );
-  const serverFolder = path.basename(options.server);
-  let serverEntryFolderUrl = path.dirname(import.meta.url);
-  let previous = "";
-
-  while (path.basename(serverEntryFolderUrl) !== serverFolder) {
-    if (serverEntryFolderUrl === previous) {
+  while (path.basename(serverDir) !== serverFolder) {
+    const parent = path.dirname(serverDir);
+    if (parent === serverDir) {
       throw new Error(
-        `[${PACKAGE_NAME}] Could not find the server directory "${serverFolder}" by walking up from "${import.meta.url}". Keep the built server entry inside a "${serverFolder}" directory when relocating or bundling the Astro output.`,
+        `[${PACKAGE_NAME}] Could not find the server directory "${serverFolder}" by walking up from "${entryUrl}". Keep the built server entry inside a "${serverFolder}" directory when relocating or bundling the Astro output.`,
       );
     }
-    previous = serverEntryFolderUrl;
-    serverEntryFolderUrl = path.dirname(serverEntryFolderUrl);
+    serverDir = parent;
   }
 
-  return fileURLToPath(
-    new URL(
-      appendForwardSlash(relativePath),
-      `${serverEntryFolderUrl}/entry.mjs`,
-    ),
-  );
+  return `${path.resolve(serverDir, options.client)}${path.sep}`;
 }
 
 export function resolveOutputDir(options: Options): string {

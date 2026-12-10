@@ -67,6 +67,8 @@ bun ./dist/server/entry.mjs
 
 `HOST` and `PORT` override the configured host and port. Preview with `bunx --bun astro preview`.
 
+With Astro 7.5 or newer, the build output is portable: build in CI, then copy `dist/` with your runtime dependencies in a `node_modules/` next to it to another directory or machine, and start `bun ./dist/server/entry.mjs` from the directory that holds both. Default filesystem sessions are stored in that `node_modules/.astro/sessions`.
+
 ## Middleware
 
 Middleware mode exports a Fetch handler for your own `Bun.serve()`. Your server is responsible for the static files in `dist/client`, including the `/_astro/` images that Astro Image optimizes.

@@ -4,7 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { readHeadersJson } from "../../src/shared.ts";
+import { readHeadersJson, resolveClientDir } from "../../src/shared.ts";
+import type { Options } from "../../src/types.ts";
 
 const directories: string[] = [];
 
@@ -43,5 +44,30 @@ describe("static headers manifest", () => {
     const { directory, url } = await outputDirectory();
     await writeFile(path.join(directory, "_headers.json"), "{}");
     expect(await readHeadersJson(url)).toBeUndefined();
+  });
+});
+
+describe("client directory", () => {
+  test("is found from a server directory whose name needs URL encoding", () => {
+    const root = path.join(os.tmpdir(), "astro bun", "dist");
+    for (const server of ["my server", "sérver", "a%b"]) {
+      const entry = pathToFileURL(path.join(root, server, "chunks", "app.mjs"));
+      expect(
+        resolveClientDir(
+          { client: "../client", server } as Options,
+          entry.href,
+        ),
+      ).toBe(`${path.join(root, "client")}${path.sep}`);
+    }
+  });
+
+  test("names the server directory when the entry is outside it", () => {
+    const entry = pathToFileURL(path.join(os.tmpdir(), "elsewhere", "app.mjs"));
+    expect(() =>
+      resolveClientDir(
+        { client: "../client", server: "server" } as Options,
+        entry.href,
+      ),
+    ).toThrow('Could not find the server directory "server"');
   });
 });

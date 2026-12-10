@@ -42,6 +42,7 @@ export interface UserOptions {
 }
 
 export interface Options extends UserOptions {
+  /** Client output directory, relative to the server output directory. */
   client: string;
   /** Route Astro serves the image endpoint on, without `base` (e.g. `/_image`). */
   imageEndpointRoute?: string;
@@ -49,6 +50,7 @@ export interface Options extends UserOptions {
   host: string | boolean;
   port: number;
   reusePort: boolean;
+  /** Name of the server output directory, found by walking up at runtime. */
   server: string;
   staticHeaders: boolean;
   trustedProxies: string[];

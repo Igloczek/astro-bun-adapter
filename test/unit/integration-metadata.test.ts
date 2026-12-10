@@ -36,6 +36,7 @@ async function runConfigSetup(session: unknown) {
         server: new URL("file:///project/dist/server/"),
       },
       cacheDir: new URL("file:///project/node_modules/.astro/"),
+      root: new URL("file:///project/"),
       image: { endpoint: {} },
       server: { host: false, port: 4321 },
       session,
@@ -49,7 +50,11 @@ async function runConfigSetup(session: unknown) {
 test("enables filesystem sessions when no driver is configured", async () => {
   const { messages, session } = await runConfigSetup({ ttl: 60 });
   expect(messages).toEqual(["Enabling sessions with filesystem storage"]);
-  expect(session).toMatchObject({ ttl: 60, driver: expect.anything() });
+  // Relative, so a build deployed elsewhere stores sessions next to itself.
+  expect(session).toMatchObject({
+    ttl: 60,
+    driver: { config: { base: "node_modules/.astro/sessions" } },
+  });
 });
 
 test("respects session: false", async () => {
