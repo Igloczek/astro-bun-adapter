@@ -27,7 +27,7 @@ describe("generated config modules", () => {
   test("config values are embedded as escaped literals", () => {
     const plugin = createConfigPlugin({
       client: `file:///${unsafe}/`,
-    } as Options) as {
+    } as Options) as unknown as {
       load: { handler: (id: string) => string };
     };
     const code = plugin.load.handler(
