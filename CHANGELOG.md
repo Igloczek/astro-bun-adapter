@@ -2,6 +2,21 @@
 
 All notable changes are documented here. This project follows Semantic Versioning.
 
+## 1.4.0 - 2026-12-10
+
+### Added
+
+- **Portable build output with Astro 7.5.** Build once, then copy `dist/` with your runtime dependencies in a `node_modules/` next to it to another directory or machine (a CI artifact, a Docker stage), and start `bun ./dist/server/entry.mjs` from the directory that holds both. The server bundle no longer embeds absolute paths from the build machine for the client output or the session store. Astro 7.4 still locates its own output by absolute path, so this needs Astro 7.5 or newer. Thanks to @jesseagleboy for raising it (#69, #70).
+
+### Changed
+
+- **Default filesystem sessions are stored relative to the working directory.** A build now stores them in `node_modules/.astro/sessions` under the directory the server starts from, as `@astrojs/node` does, instead of the absolute path where the project was built. Start the server from the project (or deployment) directory. If you start it from elsewhere, for example from a monorepo root or a systemd unit without `WorkingDirectory=`, existing sessions start fresh, or the store cannot be written. Set `session.driver` to pin a location. The dev server, and a `cacheDir` outside the project, keep absolute paths (#70).
+
+### Fixed
+
+- **Prerendered pages requested by their file name get their headers.** A direct request for a prerendered output file such as `/docs/index.html` was served without the page's static headers (CSP) (#70).
+- **No redirect to a scheme-relative path.** With `trailingSlash: "never"`, a request for `//dir/` where `dir` is a directory in the client output was answered with `Location: //dir`, which browsers read as another host (#70).
+
 ## 1.3.0 - 2026-11-13
 
 ### Breaking
