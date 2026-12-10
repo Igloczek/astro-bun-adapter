@@ -886,6 +886,15 @@ async function testStandalone() {
       "a direct request for a prerendered .html file must get its page's headers",
     );
 
+    // An on-demand catch-all matches this path too, but the file is served.
+    response = await fetch(`${runner.baseUrl}/fallback/built/index.html`);
+    assert.equal(response.status, 200);
+    assert.match(await response.text(), /prerendered built/);
+    assert.ok(
+      response.headers.get("content-security-policy"),
+      "a prerendered .html file an on-demand route also matches must get its page's headers",
+    );
+
     response = await fetch(`${runner.baseUrl}/range.txt`, { method: "HEAD" });
     assert.equal(response.status, 200);
     assert.ok(Number(response.headers.get("content-length")) > 0);

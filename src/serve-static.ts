@@ -244,9 +244,10 @@ export function createStaticHandler(
     if (headersMap?.length) {
       const routeData = app.match(request, true);
       // A direct request for a prerendered page's output file, such as
-      // `/docs/index.html`, matches no route but serves that page.
+      // `/docs/index.html`, serves that page even though it matches no route,
+      // or only an on-demand one such as a catch-all.
       const isHtmlFile =
-        !routeData &&
+        !routeData?.prerender &&
         urlPath.endsWith(".html") &&
         (initialPath?.stat.isFile() ?? false);
       if (routeData?.prerender || isHtmlFile) {
