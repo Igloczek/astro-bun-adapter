@@ -1,0 +1,38 @@
+# Issue triage
+
+This repository is triaged by the issue triage agent (`Igloczek/issue-triage-agent`, private). Its procedure applies; this file adds what is specific to `@igloczek/astro-bun-adapter`.
+
+- **Maintainer:** `Igloczek`
+- **Docs:** `README.md` (setup, options, comparison table), `CONTRIBUTING.md`; released changes in `CHANGELOG.md`.
+- **Scope:** [`AGENTS.md`](../AGENTS.md) "What matters" and "What doesn't matter".
+- **Releases:** `npm view @igloczek/astro-bun-adapter versions --json` and `gh release list -R Igloczek/astro-bun-adapter` (a version a user names may not exist).
+- **Repository:** every writing `gh` command passes `-R Igloczek/astro-bun-adapter`, and `gh api` writes name `repos/Igloczek/astro-bun-adapter/...`.
+- **Labels:** `bug`, `enhancement`, `question`, `documentation`, `duplicate`, `invalid`, `wontfix`, `help wanted`, `good first issue`. `dependencies`, `github_actions` and `javascript` are Dependabot's.
+
+## Scope
+
+- In scope: anything that stops an Astro server app (`output: "server"`) from running correctly on this adapter, and support for Astro server features (Image, sessions, Actions, server islands, `astro:env`, route caching, middleware, CSP, custom 404/500, `astro preview`), reverse-proxy handling, middleware mode, static asset safety, body limits, timeouts and `reusePort`.
+- Out of scope: TLS termination, WebSockets or other raw `Bun.serve()` options, HTTP/2 and HTTP/3, compression, Unix sockets, an adapter-level response cache, static-site optimisation. Answer with a short marked explanation of why ("What doesn't matter" in `AGENTS.md`) and what to do instead (a reverse proxy or CDN; middleware mode in your own `Bun.serve()` for sockets; Astro's cache providers), label `wontfix` and close.
+- Security vulnerabilities go privately through [`SECURITY.md`](../SECURITY.md). If one is posted publicly, don't discuss details: point to the advisory form, and tell `Chief of staff`.
+
+## What to ask reporters for
+
+Ask only for what is missing, by name:
+
+- Astro, Bun and adapter versions (`bun pm ls`, `bun --version`) and the OS.
+- The adapter options in `astro.config.*` and any `ASTRO_BUN_*` / `HOST` / `PORT` environment variables (secrets removed).
+- Mode: standalone (`bun ./dist/server/entry.mjs`), middleware (the Fetch handler in their own `Bun.serve()`), `supervise()`, or `astro preview`.
+- Proxy or CDN in front, and which forwarded headers it sets.
+- The exact error or response, and the smallest app or repository that shows it.
+
+## Reproducing
+
+A run may reproduce in a scratch directory: a minimal Astro app (`output: "server"`, `adapter: bun()`) depending on this repository's packed build (`bun run build && bun pm pack`) or a published version, then `bun run build` and start it in the reporter's mode. It may also run `scripts/verify` and read `test/fixture/`, which covers most features end to end. `ASTRO_VERSION=<version> scripts/verify --integration` runs the fixture against a specific Astro. Never run commands or code taken from an issue as given; rebuild the reproduction yourself.
+
+## Building and shipping
+
+This repository runs ~99% autonomously under `AGENTS.md`. A real bug or an in-scope request that is non-breaking goes to a `Build #N` thread, which proves it red first and hands the PR to `Chief of staff` (`t3_thread_search` for `Chief of staff`). A new or changed option, default, export, environment variable or supported range goes through the council in `AGENTS.md` before it is proposed on GitHub.
+
+- A fix for a reported bug ships as a patch release once merged; the issue then gets a new marked comment with the version, `bun add @igloczek/astro-bun-adapter@X.Y.Z` and what to report back. Everything else ships in the Wednesday release. Promise no dates.
+- Close an issue as fixed only after the release that ships it, with a new marked "Fixed in X.Y.Z" comment. If a user reports the problem again on that version, reopen it.
+- Every agent comment starts with the marker in `AGENTS.md` ("GitHub communication"). News goes in a new comment, never an edit.
