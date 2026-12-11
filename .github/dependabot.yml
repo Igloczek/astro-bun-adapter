@@ -8,8 +8,8 @@ updates:
       development-dependencies:
         dependency-type: development
     ignore:
-      # Keep Bun types on the minimum supported runtime (engines.bun) so newer
-      # Bun APIs fail typechecking instead of breaking Bun 1.4.4 users.
+      # Keep Bun types on the minimum supported runtime (the engines.bun floor)
+      # so newer Bun APIs fail typechecking instead of breaking users on it.
       - dependency-name: "@types/bun"
 
   - package-ecosystem: github-actions

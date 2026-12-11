@@ -4,6 +4,10 @@ All notable changes are documented here. This project follows Semantic Versionin
 
 ## 1.4.0 - 2026-12-10
 
+### Breaking
+
+- **Bun 1.4.5 or newer is required.** Bun releases before 1.4.5 have [GHSA-p268-p2w7-qr8x](https://github.com/oven-sh/bun/security/advisories/GHSA-p268-p2w7-qr8x), a use-after-free in HTTP/3 header decoding. The adapter never turns on HTTP/3, but an app that does in its own `Bun.serve()` (middleware mode), or that uses `node:quic` or HTTP/3 `fetch`, is exposed. Update Bun with `bun upgrade`. This requirement shipped in 1.4.0 without a note here; the README and CONTRIBUTING said 1.4.4 until the next release.
+
 ### Added
 
 - **Portable build output with Astro 7.5.** Build once, then copy `dist/` with your runtime dependencies in a `node_modules/` next to it to another directory or machine (a CI artifact, a Docker stage), and start `bun ./dist/server/entry.mjs` from the directory that holds both. The server bundle no longer embeds absolute paths from the build machine for the client output or the session store. Astro 7.4 still locates its own output by absolute path, so this needs Astro 7.5 or newer. Thanks to @jesseagleboy for raising it (#69, #70).
