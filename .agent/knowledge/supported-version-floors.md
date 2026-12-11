@@ -1,6 +1,6 @@
 # Why the Astro, Bun and Node floors are where they are
 
-Every floor raise so far was caused by a published security advisory, not by a feature need.
+Every floor raise so far was caused by a published security advisory, not by a feature need. Since 2026-12-11 an advisory raises the floor even when only opt-in settings or app code reach it (`decisions/2026-12-11-bun-floor-1-4-5.md`).
 
 Astro (`peerDependencies.astro`):
 
@@ -12,8 +12,9 @@ Astro (`peerDependencies.astro`):
 Bun:
 
 - `>=1.3.14` at 0.1.0.
-- 1.4.4 (#37): GHSA-663w-cv8g-jj2p (brotli decoder out-of-bounds write) and GHSA-26q8-h657-pf84 (bundled root certificates trusting compromised intermediates). Both are reachable through outbound `fetch`, e.g. remote images loaded by `/_image`. The HTTP/3 QPACK advisory did not apply because the adapter never enables HTTP/3.
+- 1.4.4 (#37): GHSA-663w-cv8g-jj2p (brotli decoder out-of-bounds write) and GHSA-26q8-h657-pf84 (bundled root certificates trusting compromised intermediates). Both are reachable through outbound `fetch`, e.g. remote images loaded by `/_image`. The HTTP/3 QPACK advisory (GHSA-cf8x-9m69-3gg3, also fixed in 1.4.4) was then set aside because the adapter never enables HTTP/3; that reasoning no longer holds.
+- `>=1.4.5` (#64, released in 1.4.0; docs and `@types/bun` aligned afterwards): GHSA-p268-p2w7-qr8x, an LSQUIC use-after-free in HTTP/3 header decoding. The adapter's standalone server never sets `http3` and `/_image` uses plain `fetch`, but middleware-mode apps that set `http3: true`, and apps using `node:quic` or HTTP/3 `fetch`, are exposed.
 
 Node.js is only needed for Astro's build tooling. `engines.node` is `>=22.23.4` because Astro 7.4.2+ requires it (#32, #62).
 
-See also `bun-floor-drift.md` for the current mismatch between `engines.bun` and the documented Bun floor.
+A toolchain bump (`packageManager`, the newest CI jobs, `publish.yml`) never moves a floor; `test/unit/supported-versions.test.ts` checks it.

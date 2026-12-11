@@ -1246,7 +1246,7 @@ try {
           "@igloczek/astro-bun-adapter": `file:${archive}`,
           astro: astroVersion,
         },
-        devDependencies: { "@types/bun": "1.4.4" },
+        devDependencies: { "@types/bun": devDependencies["@types/bun"] },
       },
       null,
       2,

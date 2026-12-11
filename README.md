@@ -9,7 +9,7 @@
 <p align="center">
   <a href="https://www.npmjs.com/package/@igloczek/astro-bun-adapter"><img src="https://img.shields.io/npm/v/@igloczek/astro-bun-adapter?color=cb3837&logo=npm" alt="npm version"></a>
   <a href="https://astro.build"><img src="https://img.shields.io/badge/Astro-7.4.7%2B-BC52EE?logo=astro&logoColor=white" alt="Astro 7.4.7 or newer"></a>
-  <a href="https://bun.sh"><img src="https://img.shields.io/badge/Bun-1.4.4%2B-14151A?logo=bun&logoColor=white" alt="Bun 1.4.4 or newer"></a>
+  <a href="https://bun.sh"><img src="https://img.shields.io/badge/Bun-1.4.5%2B-14151A?logo=bun&logoColor=white" alt="Bun 1.4.5 or newer"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
 </p>
 
@@ -34,7 +34,7 @@
 ## Requirements
 
 - Astro 7.4.7 or newer
-- Bun 1.4.4 or newer
+- Bun 1.4.5 or newer
 - Node.js for Astro's build tooling, at the version your Astro release requires
 
 Older Astro and Bun releases have known security vulnerabilities.
@@ -161,7 +161,7 @@ If you set `manualChunks` for the server build, leave this adapter's modules out
 | ----------------------------------- | :------: | :------------------------------------------------: | :----------------------------------------------------: | :----------------------------------------------------------------------------: |
 | Best for                            | SSR apps |                 Static + some SSR                  |                       SSR + ISR                        |                                 SSR + caching                                  |
 | Declared Astro                      | `^7.4.7` |                       `^7.4`                       |                         `^6.3`                         |                                     `^6.3`                                     |
-| Minimum Bun                         |  1.4.4   |                       1.4.3                        |                          1.0                           |                                      1.3                                       |
+| Minimum Bun                         |  1.4.5   |                       1.4.3                        |                          1.0                           |                                      1.3                                       |
 | Latest version                      |  1.4.0   |                       0.1.4                        |                         2.1.1                          |                                     0.1.2                                      |
 | **Astro features**                  |          |                                                    |                                                        |                                                                                |
 | Astro Image (`/_image`)             |    ✅    |                         ✅                         |                           ✅                           |                                       ✅                                       |
