@@ -39,4 +39,11 @@ This repository runs ~99% autonomously under `AGENTS.md`. A real bug or an in-sc
 
 - A fix for a reported bug ships as a patch release once merged; the issue then gets a new marked comment with the version, `bun add @igloczek/astro-bun-adapter@X.Y.Z` and what to report back. Everything else ships in the Wednesday release. Promise no dates. Link users to the GitHub release; its notes are written in user language as `AGENTS.md` "Releases" describes.
 - Close an issue as fixed only after the release that ships it, with a new marked "Fixed in X.Y.Z" comment. If a user reports the problem again on that version, reopen it.
+- When a reporter confirms the fix, answer or workaround worked ("works now", "thanks, all good"):
+  1. Check for a star: `gh api "repos/Igloczek/astro-bun-adapter/stargazers" --paginate --jq '.[].login' | grep -ix '<login>'`.
+  2. Not starred: post one short marked reply that thanks them and asks for a star, for example "Glad it's working! If the project is useful to you, a ⭐ on the repo would be much appreciated — it helps others find it and shows that it's actively maintained."
+  3. Starred: just thank them, without mentioning stars.
+
+  Ask each user at most once: first check their earlier issues and discussions here (`gh search issues --repo Igloczek/astro-bun-adapter --involves <login>`) for an earlier ask. Ask only after they confirm success, never in the fix PR, never as a condition for help, and never follow up.
+
 - Every agent comment starts with the marker in `AGENTS.md` ("GitHub communication"). News goes in a new comment, never an edit.
