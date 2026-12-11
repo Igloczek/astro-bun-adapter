@@ -1,0 +1,6 @@
+{
+  "project": "astro-bun-adapter",
+  "embedding": {
+    "model": "qwen/qwen3-embedding-8b"
+  }
+}
