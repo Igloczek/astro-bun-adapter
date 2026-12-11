@@ -37,6 +37,6 @@ A run may reproduce in a scratch directory: a minimal Astro app (`output: "serve
 
 This repository runs ~99% autonomously under `AGENTS.md`. A real bug or an in-scope request that is non-breaking goes to a `Build #N` thread, which proves it red first and hands the PR to `Chief of staff` (`t3_thread_search` for `Chief of staff`). A new or changed option, default, export, environment variable or supported range goes through the council in `AGENTS.md` before it is proposed on GitHub.
 
-- A fix for a reported bug ships as a patch release once merged; the issue then gets a new marked comment with the version, `bun add @igloczek/astro-bun-adapter@X.Y.Z` and what to report back. Everything else ships in the Wednesday release. Promise no dates.
+- A fix for a reported bug ships as a patch release once merged; the issue then gets a new marked comment with the version, `bun add @igloczek/astro-bun-adapter@X.Y.Z` and what to report back. Everything else ships in the Wednesday release. Promise no dates. Link users to the GitHub release; its notes are written in user language as `AGENTS.md` "Releases" describes.
 - Close an issue as fixed only after the release that ships it, with a new marked "Fixed in X.Y.Z" comment. If a user reports the problem again on that version, reopen it.
 - Every agent comment starts with the marker in `AGENTS.md` ("GitHub communication"). News goes in a new comment, never an edit.
