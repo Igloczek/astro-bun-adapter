@@ -93,6 +93,15 @@ The public API is everything users configure or import: adapter options and thei
 2. **Agents decide after a council.** Any change to the public API (above). Once the council agrees and the change is non-breaking, it ships like bucket 1.
 3. **The maintainer decides (~1%).** Breaking changes, major versions, drastic UX changes, quality risks (a runtime dependency, dropping a supported Astro or Bun release other than for a security floor, diverging from the `@astrojs/node` contract) and unresolved council questions. Only `Chief of staff` escalates, in chat, never on GitHub: the problem, the options, a recommendation and one yes/no question.
 
+## Project memory
+
+Project facts and past decisions that the code and this file don't show live in `.agent/knowledge/` (one fact per file) and `.agent/decisions/` (one decision per file, `YYYY-MM-DD-<slug>.md`, dated when it was made, with its reason). `iglo.memory` indexes them into `.agent/memory-vectors/`. Rules stay in this file; memory holds facts and decisions.
+
+- **Search before guessing.** Before guessing a project fact (why a version floor, option or scope call is the way it is, what a user was told before) or asking the maintainer, search memory (`memory_search`, or `iglo.memory search "<question>"`), then open the cited file and check it against the code: results can be stale.
+- **Record what is durable.** A thread that learns something a later thread will need again (a decision and its reason, a lesson from a bug or a failed approach, a support answer that will come back, a toolchain trap) adds or updates a note in the same PR, citing the PR, issue or commit it comes from. Correct or delete a note that turns out wrong.
+- **Commit the vectors.** After editing notes, run `iglo.memory prepare` and commit `.agent/memory-vectors/` with them. `.agent/memory-index/` is a local cache and stays ignored.
+- **The repository is public.** Notes ship publicly and their text is sent to an embedding provider: no secrets, tokens, private data about the maintainer or users, internal machine names, hostnames, IPs or local paths. Public issue and PR links are fine.
+
 ## Chief of staff
 
 A standing pinned thread titled `Chief of staff` owns day-to-day delivery. It makes sure the job gets done; it does not do the job itself. Scheduled tasks feed it:
@@ -106,6 +115,7 @@ Rules:
 
 - **`Chief of staff` delegates every hands-on task** (code, docs including `AGENTS.md`, release work, GitHub comments, CI fixes, investigations, councils) to its own top-level worktree thread (`thread_launch`) or a scheduled task, never a `delegate_task` child: stopping `Chief of staff` would kill it. It keeps reading threads, PRs, CI and issues; deciding; briefing and steering threads; reviewing each PR's design and diff; merging a reviewed PR whose checks pass; settling threads; talking to the maintainer and the sister `Chief of staff`.
 - **Report in only when it matters.** Every thread messages `Chief of staff` (`t3_thread_send`) only when finished, blocked, failed or needing a decision, in one or two lines (PR or issue link, head SHA, checks, result or question; the council record for an API change). No start messages or chatter. Every brief that creates a thread includes this step.
+- **Every brief carries the memory step.** Each brief `Chief of staff` writes, and each scheduled task's prompt, tells the thread to search project memory before guessing a fact or asking, and to record what it learned that is durable, with `iglo.memory prepare`, in its PR ("Project memory").
 - **Never wait on a PR you haven't looked at.** Before ending a turn, run `gh pr list -R Igloczek/astro-bun-adapter --state open` and read the threads you depend on.
 - **Threads settle themselves** (`t3_thread_organize` `settle`) once their work is merged, released or handed off with nothing left to do.
 - **Sister project sync.** `Igloczek/astro-electron` runs under the same model with its own `Chief of staff`. Every new rule, correction or way of working the maintainer gives either `Chief of staff` goes to the other in the same turn, unprompted: the instruction in their words, what changed (commits, scheduled tasks) and what the other must do. Locate the other thread live every time (`t3_environment_links`, then `t3_thread_list` with `settled: false` and `titleContains: "Chief of staff"` in the local and every linked environment); never reuse a cached thread id. Only project-specific instructions stay local.

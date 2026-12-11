@@ -15,6 +15,10 @@ This repository is triaged by the issue triage agent (`Igloczek/issue-triage-age
 - Out of scope: TLS termination, WebSockets or other raw `Bun.serve()` options, HTTP/2 and HTTP/3, compression, Unix sockets, an adapter-level response cache, static-site optimisation. Answer with a short marked explanation of why ("What doesn't matter" in `AGENTS.md`) and what to do instead (a reverse proxy or CDN; middleware mode in your own `Bun.serve()` for sockets; Astro's cache providers), label `wontfix` and close.
 - Security vulnerabilities go privately through [`SECURITY.md`](../SECURITY.md). If one is posted publicly, don't discuss details: point to the advisory form, and tell `Chief of staff`.
 
+## Project memory
+
+Before answering, search project memory (`memory_search`, or `iglo.memory search "<question>"`) for the reporter's problem: recurring support answers, past scope decisions and their reasons live in `.agent/knowledge/` and `.agent/decisions/` (see "Project memory" in [`AGENTS.md`](../AGENTS.md)). Open the cited note and check it against the current code and release before quoting it. When a triage produces an answer that will come back, record it in a note through the build or docs PR that follows.
+
 ## What to ask reporters for
 
 Ask only for what is missing, by name:

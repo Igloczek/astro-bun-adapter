@@ -1,0 +1,7 @@
+# CI and toolchain facts
+
+- **CI installs Node 24.** Astro 7.4.2 raised its minimum Node to 22.23.4, and the `ubuntu-latest` runner shipped 22.23.3, so `astro build` refused to run until both CI jobs pinned Node with `actions/setup-node` (#32).
+- **Integration job names are version-independent** (`Integration (oldest supported)`, `(latest Astro)`, `(latest Bun and Astro)`) because branch protection requires them by name. Changing a supported version must not rename a job (4fef3f8, #49).
+- **`scripts/verify` puts temp files on `/dev/shm`** on Linux when it is writable, has more than 1 GB free and allows executables. Docker mounts `/dev/shm` `noexec` and small (64 MB), which breaks `bunx astro build`, so the script probes and falls back to the normal `TMPDIR` (#68). It also unsets `DISPLAY`, since nothing opens a display and an inherited one slows tools that probe it.
+- **The integration fixture runs serially** on purpose: its standalone and worker tests wait on real signal and shutdown timings and would get flaky on 2-vCPU runners if run concurrently (#68). It dominates the full run (~23 s of ~27 s at the time).
+- **`manualChunks` must leave the adapter out.** A chunk that holds the adapter can pull in Astro, and Rolldown then initialises modules in the wrong order, so the server fails to start (README "Options"). The supervisor watchdog's dynamic-import boundary was built to survive custom chunking (#53).
