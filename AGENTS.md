@@ -2,6 +2,18 @@
 
 `@igloczek/astro-bun-adapter` runs Astro 7 server apps on Bun's native `Bun.serve()`. The goal is to be the best Bun adapter for **server-rendered Astro apps** (`output: "server"`).
 
+## North star and autonomy
+
+An Astro server app switches to this adapter, keeps working on every upgrade of Astro, Bun and the adapter, and every Astro server feature works with no extra setup. When something cannot work, the build or the server says exactly what to change.
+
+This is an npm library, not a nuclear plant: in the worst case a user pins the previous version. The maintainer does not want to study every routine request.
+
+**Default to 99% automation.** Agents own decisions, implementation, pull request review, merging and releases, steered by the **Chief of staff**, without asking the maintainer, as long as a change:
+
+1. **is not breaking** for existing apps and config (adapter options, defaults, exports, environment variables and supported Astro/Bun versions keep working unchanged),
+2. **does not drastically change UX** (opt-in options or clear, non-disruptive refinements), and
+3. **cannot make quality worse** (proven by red-first tests and the full `scripts/verify` on the exact head; no brittle hacks, leaked secrets, runtime dependencies or bloat).
+
 ## What matters
 
 **Every server-side Astro feature works, with no extra setup.** This is the top priority:
@@ -53,3 +65,78 @@ These belong to the reverse proxy or CDN, only help static sites, or have nothin
 - `--changed` follows imports, so it misses tests that read files from disk (`bun.lock`, `package.json`, fixtures). Use the full run for dependency, packaging or fixture changes.
 - The README comparison table is a single table with no notes. Every cell about another adapter must come from actually installing and running it, not from its peer range or README. Keep the wording fair to other maintainers. When a gap closes here, update this adapter's column in the same change.
 - Never publish a security vulnerability found in another adapter. Report it privately to its maintainers.
+- **No red CI.** Every push (a branch, a PR update, a rebase, a release commit, a tag) has passed the full `scripts/verify` on that exact head with a clean working tree. A red run after a push is a miss: the hand-off to `Chief of staff` says which check failed, why the local run didn't catch it, and what closes the gap.
+- Every writing `gh` command passes `-R Igloczek/astro-bun-adapter` (`gh pr create`/`merge`/`comment`, `gh issue comment`/`edit`/`close`, `gh release create`/`edit`), and every `gh api` write names `repos/Igloczek/astro-bun-adapter/...`.
+- No secrets in commits, tests, logs or GitHub. Scrub user-supplied config, env and logs before quoting them.
+- Standing docs (`README.md`, `CHANGELOG.md`, `AGENTS.md`, `CONTRIBUTING.md`, `.github/triage.md`) record what changed and why, never how it was decided: no models, council rounds or agent process. That belongs in the hand-off to `Chief of staff`.
+
+## Every bug improves the test suite
+
+A bug that reached a user is also a bug in the suite: it let it through. Fix both.
+
+- **Red first.** Write the regression test before the fix and see it fail on `main`, then fix and see it pass. A test that was never red proves nothing. The hand-off names it.
+- **Close the gap, not only the case.** Ask why the suite missed it (a fixture that never exercised that Astro feature, a mode only tested standalone, an Astro or Bun version CI doesn't cover) and extend the fixture or helpers so the whole class is covered.
+- **Test where the bug lives:** unit tests in `test/unit/` for adapter logic; the packed Astro fixture (`test/fixture/`, `scripts/integration.ts`) for anything a real `astro build` and a running server must show.
+- **Never weaken the suite to pass.** Don't delete, loosen or skip a test. A flaky test is a bug of its own.
+
+## API changes go through a council
+
+The public API is everything users configure or import: adapter options and their defaults; the package exports (`.`, `./server.js`, `./supervisor`, `./preview.js`) and their signatures; environment variables; CLI and `supervise()` behaviour; and the supported Astro and Bun ranges. An API cannot be taken back without breaking someone, so no API shape ships on one agent's judgement: no option bolted on beside a similar one, no magic value, no shape that only fits the issue that asked for it.
+
+- **Any agent that adds or changes the API convenes a council before building it.** `Chief of staff` delegates the design and its council to a new thread. The council is an adversarial reviewer: `delegate_task` with `target: {providerInstanceId: "claudeAgent", model: "claude-opus-5-5", options: {effort: "high"}}` and `role: "review"`. Brief it with the problem, the request, the code, the existing options around it and what `@astrojs/node` does. Don't send your conclusion.
+- **Debate until no objection stands.** Answer each objection or change the design, and send the revision back to the same reviewer. When you cannot agree, it goes to the maintainer as a bucket 3 decision.
+- **Nothing reaches users before the council.** Don't post an API shape on GitHub, build on it or merge it before agreement. The PR hand-off to `Chief of staff` carries the council record (who reviewed, which objections changed the design); `Chief of staff` merges no API change without one.
+
+## Who decides what ships
+
+1. **Agents decide, merge and ship (~99%).** Bug fixes, support for new Astro server features, opt-in options with agreed defaults, docs, dependency bumps, refactors and non-disruptive refinements, proven with red-first tests and the full `scripts/verify`.
+2. **Agents decide after a council.** Any change to the public API (above). Once the council agrees and the change is non-breaking, it ships like bucket 1.
+3. **The maintainer decides (~1%).** Breaking changes, major versions, drastic UX changes, quality risks (a runtime dependency, dropping a supported Astro or Bun release other than for a security floor, diverging from the `@astrojs/node` contract) and unresolved council questions. Only `Chief of staff` escalates, in chat, never on GitHub: the problem, the options, a recommendation and one yes/no question.
+
+## Chief of staff
+
+A standing pinned thread titled `Chief of staff` owns day-to-day delivery. It makes sure the job gets done; it does not do the job itself. Scheduled tasks feed it:
+
+- `Chief of staff (daily sweep)`, 09:30: open PRs and issues, `main` CI, security alerts and the upstream watch ("Dependencies, vulnerabilities and upstream").
+- `Issue triage (GitHub webhook)`: one `Triage #N` thread per new issue or comment, following [`.github/triage.md`](.github/triage.md).
+- `PR review (GitHub webhook)`: one `PR #N` thread per PR event from anyone but the maintainer, Dependabot included.
+- `Weekly maintenance + release (Wednesday)`, 10:00: a refactor round on the week's code, dependency bumps, the security audit, the upstream Astro/Bun review, then the weekly release ("Releases").
+
+Rules:
+
+- **`Chief of staff` delegates every hands-on task** (code, docs including `AGENTS.md`, release work, GitHub comments, CI fixes, investigations, councils) to its own top-level worktree thread (`thread_launch`) or a scheduled task, never a `delegate_task` child: stopping `Chief of staff` would kill it. It keeps reading threads, PRs, CI and issues; deciding; briefing and steering threads; reviewing each PR's design and diff; merging a reviewed PR whose checks pass; settling threads; talking to the maintainer and the sister `Chief of staff`.
+- **Report in only when it matters.** Every thread messages `Chief of staff` (`t3_thread_send`) only when finished, blocked, failed or needing a decision, in one or two lines (PR or issue link, head SHA, checks, result or question; the council record for an API change). No start messages or chatter. Every brief that creates a thread includes this step.
+- **Never wait on a PR you haven't looked at.** Before ending a turn, run `gh pr list -R Igloczek/astro-bun-adapter --state open` and read the threads you depend on.
+- **Threads settle themselves** (`t3_thread_organize` `settle`) once their work is merged, released or handed off with nothing left to do.
+- **Sister project sync.** `Igloczek/astro-electron` runs under the same model with its own `Chief of staff`. Every new rule, correction or way of working the maintainer gives either `Chief of staff` goes to the other in the same turn, unprompted: the instruction in their words, what changed (commits, scheduled tasks) and what the other must do. Locate the other thread live every time (`t3_environment_links`, then `t3_thread_list` with `settled: false` and `titleContains: "Chief of staff"` in the local and every linked environment); never reuse a cached thread id. Only project-specific instructions stay local.
+
+## GitHub communication
+
+Every comment an agent posts starts with:
+
+```markdown
+<!-- triage-agent -->
+
+> 🤖 **AI agent reply.** This is automated delivery, not the maintainer. They may check this issue later.
+```
+
+- **Lead the communication.** State the concrete result and the next step: what shipped (version), what to run, what to report back. No "we're working on it" comments: if nothing concrete happened yet, post nothing.
+- **Notify, don't rewrite.** GitHub notifies new comments, not edits. News (a release, a request to test, closing) goes in a new comment; never edit an earlier one to add news or mentions.
+- **Never merge an external contributor's PR silently:** post a marked thank-you comment saying what happened and the version it ships in.
+
+## Releases
+
+- **A merged fix for a bug a user reported, or one that breaks users, ships at once** as a patch release. The issue gets a new marked comment with the version, `bun add @igloczek/astro-bun-adapter@X.Y.Z`, and what to report back.
+- **Everything else** (dependency bumps, refactors, features, docs) ships in the Wednesday weekly release when anything changed since the last tag: minor if it adds a feature, patch otherwise. A major version needs the maintainer (bucket 3).
+- **Mechanics.** A `Release X.Y.Z` PR sets `package.json` `version`, adds the `CHANGELOG.md` section (user language, `### Added` / `### Changed` / `### Fixed`, crediting reporters and contributors) and updates the README "Latest version" row. After it merges, tag the merge commit and push the tag by name (`git tag vX.Y.Z <sha> && git push origin vX.Y.Z`; never `--tags`). `.github/workflows/publish.yml` then checks the tag matches `package.json`, runs `scripts/verify --full`, publishes to npm with provenance (trusted publishing, `npm` environment; skipped if the version already exists) and creates the GitHub release with generated notes. Replace those with short user-language notes from the CHANGELOG section: `gh release edit vX.Y.Z -R Igloczek/astro-bun-adapter --notes-file <file>`.
+- **Done** means `npm view @igloczek/astro-bun-adapter version` shows `X.Y.Z` and `main` CI is green. Never move or reuse a pushed tag; if the publish run fails, fix it on `main` and release the next patch.
+- **Close fixed issues only after the release that ships the fix**, with a new marked "Fixed in X.Y.Z" comment (release link, what was verified, and that replying with a problem on that version reopens it).
+
+## Dependencies, vulnerabilities and upstream
+
+- **Dependabot** ([`.github/dependabot.yml`](.github/dependabot.yml)) opens weekly version updates for Bun packages (dev dependencies grouped) and GitHub Actions, and security updates. `@types/bun` stays pinned to the minimum supported Bun, so newer Bun APIs fail typechecking instead of breaking users on the oldest Bun. The `PR review` thread reviews each Dependabot PR and merges it when the full `scripts/verify` passes on its head and the bump is a safe drop-in.
+- **Astro and Bun bumps get an upstream review, not a blind merge:** a bump of `astro`, or of Bun (`packageManager`, CI) across a minor or major, needs the changelog read and the checks run on both the oldest supported and the newest release (below).
+- **Security**, in the daily sweep and the weekly run: `bun audit`, `gh api repos/Igloczek/astro-bun-adapter/dependabot/alerts`, `.../code-scanning/alerts` and `.../secret-scanning/alerts`. A vulnerable Astro or Bun release raises the floor (see "Constraints").
+- **Upstream watch**, daily: new releases of `astro` and `@astrojs/node` in the last 24 hours (`npm view <pkg> time --json`) and of Bun (`gh release list -R oven-sh/bun`). For anything that could affect us, read the changelog or blog post and run the checks against it locally; launch a build thread when a fix is needed or a new Astro server feature can be supported. `@astrojs/node` is not a dependency: its changes are the contract reference to carry over.
+- **Running against a given version locally** (what CI's integration matrix does): `ASTRO_VERSION=<version> scripts/verify --integration` builds the packed fixture against that Astro. For another Bun, install it in a scratch directory with Bun's installer (`curl -fsSL https://bun.sh/install | BUN_INSTALL="$TMPDIR/bun-<version>" bash -s bun-v<version>`), put its `bin` first on `PATH`, then `bun install --frozen-lockfile` and the same command.
+- **No scheduled GitHub CI for these checks.** Agents run them locally; the maintainer doesn't want failed-CI e-mails.
