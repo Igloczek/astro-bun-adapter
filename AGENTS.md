@@ -100,16 +100,18 @@ Project facts and past decisions that the code and this file don't show live in 
 - **Search before guessing.** Before guessing a project fact (why a version floor, option or scope call is the way it is, what a user was told before) or asking the maintainer, search memory (`memory_search`, or `iglo.memory search "<question>"`), then open the cited file and check it against the code: results can be stale.
 - **Record what is durable.** A thread that learns something a later thread will need again (a decision and its reason, a lesson from a bug or a failed approach, a support answer that will come back, a toolchain trap) adds or updates a note in the same PR, citing the PR, issue or commit it comes from. Correct or delete a note that turns out wrong.
 - **Commit the vectors.** After editing notes, run `iglo.memory prepare` and commit `.agent/memory-vectors/` with them. `.agent/memory-index/` is a local cache and stays ignored.
+- **The daily sweep fills gaps.** It adds a note for any merged decision, scope call, or toolchain or upstream quirk that has none yet.
+- **The weekly run prunes.** Its refactor round corrects or deletes notes in `.agent/knowledge/` and `.agent/decisions/` that the code, a release or a later decision has made wrong. When notes change, it runs `iglo.memory prepare` and `iglo.memory gc` and commits `.agent/memory-vectors/`.
 - **The repository is public.** Notes ship publicly and their text is sent to an embedding provider: no secrets, tokens, private data about the maintainer or users, internal machine names, hostnames, IPs or local paths. Public issue and PR links are fine.
 
 ## Chief of staff
 
 A standing pinned thread titled `Chief of staff` owns day-to-day delivery. It makes sure the job gets done; it does not do the job itself. Scheduled tasks feed it:
 
-- `Chief of staff (daily sweep)`, 09:30: open PRs and issues, `main` CI, security alerts and the upstream watch ("Dependencies, vulnerabilities and upstream").
+- `Chief of staff (daily sweep)`, 09:30: open PRs and issues, `main` CI, security alerts, the upstream watch ("Dependencies, vulnerabilities and upstream") and notes for merged decisions and quirks that have none ("Project memory").
 - `Issue triage (GitHub webhook)`: one `Triage #N` thread per new issue or comment, following [`.github/triage.md`](.github/triage.md).
 - `PR review (GitHub webhook)`: one `PR #N` thread per PR event from anyone but the maintainer, Dependabot included.
-- `Weekly maintenance + release (Wednesday)`, 10:00: a refactor round on the week's code, dependency bumps, the security audit, the upstream Astro/Bun review, then the weekly release ("Releases").
+- `Weekly maintenance + release (Wednesday)`, 10:00: a refactor round on the week's code and stale memory notes ("Project memory"), dependency bumps, the security audit, the upstream Astro/Bun review, then the weekly release ("Releases").
 
 Rules:
 
