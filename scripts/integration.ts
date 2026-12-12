@@ -1177,6 +1177,7 @@ async function testNodeImageEndpoint() {
       runner.baseUrl,
       path.join(site, "dist"),
     );
+    await assertImageDataUriRefused(runner.baseUrl);
   } finally {
     await runner.stop();
   }
