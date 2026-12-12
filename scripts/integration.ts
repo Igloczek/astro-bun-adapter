@@ -1319,6 +1319,55 @@ async function testResolvedImageRoute(islandPrefix?: string) {
   }
 }
 
+// Astro 7.5's @astrojs/image-napi service (a native addon) and SQLite
+// collection storage, whose entries the server reads on demand, through the
+// standalone server and the Fetch handler.
+async function testImageNapiAndCollectionStorage() {
+  const server = path.join(site, "dist/server");
+  assert.ok(
+    (await filesContaining(server, "@napi-rs/image")).length > 0,
+    "the build did not use the napi image service",
+  );
+  assert.deepEqual(
+    await filesContaining(server, "Rendered from the notes collection"),
+    [],
+    "collection entries must stay in the database, not the bundle",
+  );
+  // A relative file: URL resolves against the working directory, as with
+  // @astrojs/node: start the server elsewhere, next to the database.
+  const elsewhere = path.join(temporary, "collection-storage");
+  await mkdir(elsewhere);
+  await rename(
+    path.join(site, "collections.db"),
+    path.join(elsewhere, "collections.db"),
+  );
+  const entry = path.join(server, "entry.mjs");
+  const pixelHref = await hashedPixelHref(path.join(site, "dist/client"));
+  for (const mode of ["standalone", "middleware"] as const) {
+    const runner = await startRunner(mode, entry, elsewhere);
+    try {
+      if (mode === "standalone") {
+        await assertImageLoads(runner.baseUrl, pixelHref);
+      }
+      await assertImageLoads(runner.baseUrl, "/api/pixel.png");
+
+      let response = await fetch(`${runner.baseUrl}/notes/hello`);
+      assert.equal(response.status, 200, `${mode} /notes/hello`);
+      assert.match(
+        await response.text(),
+        /<h1>Hello<\/h1>.*Rendered from the notes collection/s,
+      );
+      response = await fetch(`${runner.baseUrl}/api/notes`);
+      assert.equal(response.status, 200, `${mode} /api/notes`);
+      assert.deepEqual(await response.json(), [
+        { id: "hello", title: "Hello", body: false, rendered: false },
+      ]);
+    } finally {
+      await runner.stop();
+    }
+  }
+}
+
 async function testMiddleware() {
   const runner = await startRunner("middleware", "dist/server/entry.mjs");
   try {
@@ -1444,6 +1493,31 @@ try {
     FIXTURE_IMAGE_ENTRYPOINT: "astro/assets/endpoint/node",
   });
   await testNodeImageEndpoint();
+
+  if (Bun.semver.order(await installedAstroVersion(), "7.5.0") < 0) {
+    console.log(
+      "Skipping the image-napi and collection storage checks: Astro < 7.5.",
+    );
+  } else {
+    // Not in package.json: the SQLite driver needs Astro 7.5, and the oldest
+    // supported job installs 7.4.
+    await run(
+      [
+        "bun",
+        "add",
+        "@astrojs/image-napi@^0.1.0",
+        "@astrojs/collection-storage-sqlite@^0.1.0",
+        "@libsql/client@^0.18.0",
+      ],
+      site,
+    );
+    await run(["bunx", "astro", "build"], site, {
+      ADAPTER_MODE: "standalone",
+      FIXTURE_IMAGE_NAPI: "1",
+      FIXTURE_COLLECTION_DB: "file:collections.db",
+    });
+    await testImageNapiAndCollectionStorage();
+  }
 
   console.log(`Integration passed with Astro ${astroVersion}`);
 } finally {
