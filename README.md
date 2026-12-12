@@ -26,7 +26,7 @@
 
 - **Native Bun, end to end.** Requests go straight from `Bun.serve()` to Astro as web-standard `Request`/`Response` objects.
 - **Standalone or embedded.** Run the generated server, or mount Astro's Fetch handler inside your own `Bun.serve()`.
-- **The full Astro server feature set.** Astro Image, sessions (filesystem storage by default), actions, server islands, `astro:env` secrets, route caching, CSP and custom error pages.
+- **The full Astro server feature set.** Astro Image (Sharp or `@astrojs/image-napi`), sessions (filesystem storage by default), actions, server islands, `astro:env` secrets, route caching, CSP, custom error pages and collection storage drivers.
 - **Hardened asset serving.** Traversal and symlink containment, dotfile denial, ETags, byte ranges and immutable asset caching.
 - **Proxy-aware.** Trusted `X-Forwarded-For` handling for real client IPs, and HTTPS restored behind TLS-terminating proxies.
 - **Tested on every change.** CI covers the oldest supported and newest Astro 7 releases, and releases are published with npm provenance.
@@ -68,6 +68,8 @@ bun ./dist/server/entry.mjs
 `HOST` and `PORT` override the configured host and port. Preview with `bunx --bun astro preview`.
 
 With Astro 7.5 or newer, the build output is portable: build in CI, then copy `dist/` with your runtime dependencies in a `node_modules/` next to it to another directory or machine, and start `bun ./dist/server/entry.mjs` from the directory that holds both. Default filesystem sessions are stored in that `node_modules/.astro/sessions`.
+
+A collection storage database with a relative `file:` URL, such as `sqlite({ url: "file:collections.db" })`, is opened from the working directory, as with `@astrojs/node`: deploy it next to `dist/` too, or give the driver an absolute or remote URL.
 
 ## Middleware
 

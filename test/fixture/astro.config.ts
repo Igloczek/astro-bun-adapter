@@ -10,6 +10,12 @@ const imageRoute = process.env.FIXTURE_IMAGE_ROUTE;
 // Astro's own image endpoints, e.g. astro/assets/endpoint/node, which apps
 // can opt into instead of the adapter's default.
 const imageEntrypoint = process.env.FIXTURE_IMAGE_ENTRYPOINT;
+// Astro 7.5+ only: the @astrojs/image-napi service instead of Sharp, and
+// SQLite collection storage (src/content.config.ts).
+const napiService = process.env.FIXTURE_IMAGE_NAPI
+  ? (await import("@astrojs/image-napi")).napiImageService()
+  : undefined;
+const collectionStorage = Boolean(process.env.FIXTURE_COLLECTION_DB);
 
 export default defineConfig({
   output: "server",
@@ -24,8 +30,13 @@ export default defineConfig({
         }
       : imageEntrypoint
         ? { endpoint: { entrypoint: imageEntrypoint } }
-        : {}),
+        : napiService
+          ? { service: napiService }
+          : {}),
   },
+  ...(collectionStorage
+    ? { experimental: { collectionStorageDrivers: true } }
+    : {}),
   integrations: [
     {
       name: "fixture-renderer",
