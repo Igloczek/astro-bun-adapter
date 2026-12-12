@@ -14,16 +14,18 @@ const imageEntrypoint = process.env.FIXTURE_IMAGE_ENTRYPOINT;
 export default defineConfig({
   output: "server",
   ...(process.env.FIXTURE_BASE ? { base: process.env.FIXTURE_BASE } : {}),
-  ...(imageRoute
-    ? {
-        image: {
+  image: {
+    // A remote host allowed by name, as most apps that load remote images do.
+    domains: ["cdn.example.com"],
+    ...(imageRoute
+      ? {
           endpoint: { route: imageRoute },
           service: { entrypoint: "./src/image-service.ts" },
-        },
-      }
-    : imageEntrypoint
-      ? { image: { endpoint: { entrypoint: imageEntrypoint } } }
-      : {}),
+        }
+      : imageEntrypoint
+        ? { endpoint: { entrypoint: imageEntrypoint } }
+        : {}),
+  },
   integrations: [
     {
       name: "fixture-renderer",

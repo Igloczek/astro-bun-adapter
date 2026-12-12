@@ -59,6 +59,14 @@ test("CI's oldest supported job runs the declared floors", async () => {
   expect(String(job?.astro)).toBe(astroFloor!);
 });
 
+test("CI's newer jobs never resolve below the declared Astro floor", async () => {
+  for (const target of ["latest Astro", "latest Bun and Astro"]) {
+    expect(String((await integrationJob(target))?.astro)).toBe(
+      `^${astroFloor}`,
+    );
+  }
+});
+
 test("Bun types stay pinned to the oldest supported Bun", async () => {
   expect(manifest.devDependencies["@types/bun"]).toBe(bunFloor!);
   // The fixture takes its Bun types from package.json instead of its own pin.
@@ -94,6 +102,13 @@ test("the docs state the declared floors", async () => {
   );
   expect(readme).toContain(`- Astro ${astroFloor} or newer`);
   expect(readme).toContain(`alt="Astro ${astroFloor} or newer"`);
+  expect(readme).toContain(`badge/Astro-${astroFloor}%2B-`);
+  expect(readme).toMatch(
+    new RegExp(
+      `^\\| Declared Astro +\\| +\`\\^${astroFloor!.replaceAll(".", "\\.")}\` +\\|`,
+      "m",
+    ),
+  );
 
   expect(await read("CONTRIBUTING.md")).toContain(`Bun ${bunFloor} or newer`);
   const agents = await read("AGENTS.md");
