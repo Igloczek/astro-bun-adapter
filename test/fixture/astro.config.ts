@@ -48,6 +48,10 @@ export default defineConfig({
     trustedProxies: ["127.0.0.1", "::1"],
   }),
   build: { format: "directory" },
+  // Astro 7.5+ only: older releases have no serverIslands option.
+  ...(process.env.FIXTURE_ISLAND_PREFIX
+    ? { serverIslands: { routePrefix: process.env.FIXTURE_ISLAND_PREFIX } }
+    : {}),
   security: {
     csp: true,
     allowedDomains: [

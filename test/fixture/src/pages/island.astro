@@ -1,0 +1,13 @@
+---
+import Greeting from "../components/Greeting.astro";
+---
+
+<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8" /><title>Server island fixture</title></head>
+  <body>
+    <Greeting server:defer name="bun" tags={["fast", "deferred"]}>
+      <p slot="fallback">island loading</p>
+    </Greeting>
+  </body>
+</html>

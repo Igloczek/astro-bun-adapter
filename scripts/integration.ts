@@ -876,6 +876,83 @@ async function assertActionNameNotDoubleDecoded(baseUrl: string) {
   }
 }
 
+const defaultIslandPrefix = "/_server-islands/";
+
+/**
+ * A `server:defer` component: the page ships only the fallback and a request
+ * for the island, and the island endpoint renders it from encrypted props.
+ */
+async function assertServerIsland(
+  baseUrl: string,
+  prefix = defaultIslandPrefix,
+) {
+  let response = await fetch(`${baseUrl}/island`);
+  assert.equal(response.status, 200);
+  const page = await response.text();
+  assert.match(page, /island loading/, "the page must ship the fallback");
+  assert.doesNotMatch(page, /island greets/, "the island rendered inline");
+  const href = /<link rel="preload" as="fetch" href="([^"]+)"/.exec(page)?.[1];
+  assert.ok(href, "the page must request its server island");
+  const islandUrl = href.replace(/&(?:amp|#38);/g, "&");
+  assert.ok(
+    islandUrl.startsWith(prefix),
+    `the island must load from ${prefix}, not ${islandUrl}`,
+  );
+  const islandPath = islandUrl.split("?")[0]!;
+  const query = new URLSearchParams(islandUrl.split("?")[1]);
+  const encrypted = {
+    encryptedComponentExport: query.get("e"),
+    encryptedProps: query.get("p"),
+    encryptedSlots: query.get("s"),
+  };
+  assert.ok(encrypted.encryptedProps, "the island request carries props");
+  assert.doesNotMatch(
+    encrypted.encryptedProps,
+    /bun|deferred/,
+    "island props must be encrypted",
+  );
+
+  const rendered =
+    /<p data-island="greeting" data-address="198\.51\.100\.20">\s*island greets bun with fast\+deferred\s*<\/p>/;
+  response = await fetch(`${baseUrl}${islandUrl}`, {
+    headers: { "x-forwarded-for": "198.51.100.20" },
+  });
+  let body = await response.text();
+  assert.equal(response.status, 200, `${islandUrl}: ${body}`);
+  assert.match(body, rendered);
+
+  // Long props make Astro POST the same data instead.
+  response = await fetch(`${baseUrl}${islandPath}`, {
+    method: "POST",
+    headers: { origin: baseUrl, "x-forwarded-for": "198.51.100.20" },
+    body: JSON.stringify(encrypted),
+  });
+  body = await response.text();
+  assert.equal(response.status, 200, `POST ${islandPath}: ${body}`);
+  assert.match(body, rendered);
+
+  query.set(
+    "p",
+    encrypted.encryptedProps.replace(/^./, (c) => (c === "A" ? "B" : "A")),
+  );
+  response = await fetch(`${baseUrl}${islandPath}?${query}`);
+  body = await response.text();
+  assert.notEqual(response.status, 200, "tampered island props rendered");
+  assert.doesNotMatch(body, /island greets/);
+
+  if (prefix !== defaultIslandPrefix) {
+    response = await fetch(
+      `${baseUrl}${islandUrl.replace(prefix, defaultIslandPrefix)}`,
+    );
+    await response.arrayBuffer();
+    assert.equal(
+      response.status,
+      404,
+      "the default island prefix must not answer once routePrefix moves it",
+    );
+  }
+}
+
 async function testStandalone() {
   const built = path.join(site, "dist");
   await symlink("../server/entry.mjs", path.join(built, "client/leak.mjs"));
@@ -921,6 +998,7 @@ async function testStandalone() {
     await assertImageCaseVariantContained(runner.baseUrl, relocated);
     await assertImageDataUriRefused(runner.baseUrl);
     await assertActionNameNotDoubleDecoded(runner.baseUrl);
+    await assertServerIsland(runner.baseUrl);
 
     response = await fetch(`${runner.baseUrl}/session`);
     assert.equal(response.status, 200);
@@ -1033,6 +1111,13 @@ async function testStandalone() {
   }
 }
 
+async function installedAstroVersion() {
+  const { version } = (await Bun.file(
+    path.join(site, "node_modules/astro/package.json"),
+  ).json()) as { version: string };
+  return version;
+}
+
 /** Files under `directory` whose contents include `needle`. */
 async function filesContaining(directory: string, needle: string) {
   const entries = await readdir(directory, {
@@ -1049,9 +1134,7 @@ async function filesContaining(directory: string, needle: string) {
 // another with its own node_modules next to it, as a CI artifact or a Docker
 // stage copy does. Nothing may still point at the build directory.
 async function testPortableOutput() {
-  const { version } = (await Bun.file(
-    path.join(site, "node_modules/astro/package.json"),
-  ).json()) as { version: string };
+  const version = await installedAstroVersion();
   if (Bun.semver.order(version, "7.5.0") < 0) {
     // Astro itself located the build output by absolute path before 7.5.
     console.log(`Skipping the portable output check: Astro ${version}.`);
@@ -1224,9 +1307,10 @@ async function testBasePathImages(base: string) {
   }
 }
 
-async function testResolvedImageRoute() {
+async function testResolvedImageRoute(islandPrefix?: string) {
   const runner = await startRunner("standalone", "dist/server/entry.mjs");
   try {
+    await assertServerIsland(runner.baseUrl, islandPrefix);
     // Astro serves image.endpoint.route "/images/index.ts" at /images.
     const href = await hashedPixelHref(path.join(site, "dist/client"));
     await assertImageIgnoresHost(runner.baseUrl, href, "/images");
@@ -1256,6 +1340,7 @@ async function testMiddleware() {
     await assertImageIgnoresHost(runner.baseUrl, "/api/pixel.png");
     await assertImageDataUriRefused(runner.baseUrl);
     await assertActionNameNotDoubleDecoded(runner.baseUrl);
+    await assertServerIsland(runner.baseUrl);
 
     response = await fetch(`${runner.baseUrl}/api/echo`, {
       method: "POST",
@@ -1333,11 +1418,20 @@ try {
   });
   await testBasePathImages("/docs/_images");
 
+  // Astro 7.5's serverIslands.routePrefix rides along with this build.
+  const islandPrefix =
+    Bun.semver.order(await installedAstroVersion(), "7.5.0") < 0
+      ? undefined
+      : "/app1/_internal-islands/";
+  if (!islandPrefix) {
+    console.log("Skipping the server island routePrefix check: Astro < 7.5.");
+  }
   await run(["bunx", "astro", "build"], site, {
     ADAPTER_MODE: "standalone",
     FIXTURE_IMAGE_ROUTE: "/images/index.ts",
+    ...(islandPrefix ? { FIXTURE_ISLAND_PREFIX: islandPrefix } : {}),
   });
-  await testResolvedImageRoute();
+  await testResolvedImageRoute(islandPrefix);
 
   await run(["bunx", "astro", "build"], site, {
     ADAPTER_MODE: "standalone",
