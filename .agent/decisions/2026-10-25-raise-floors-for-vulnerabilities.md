@@ -4,4 +4,4 @@
 
 **Why:** nobody should run a vulnerable release, and the adapter enables features (`/_image`, outbound `fetch`) that put several of those advisories in reach. Keeping a vulnerable release in range would imply it is fine to use.
 
-**How it ships:** a floor raise is listed as breaking in the CHANGELOG but released as a minor version (1.3.0 for 7.4.7), the CI "oldest supported" job moves to the new floor, and a regression test exercises the advisory where the adapter could be exposed (#62's case-variant image test). History of each raise: `knowledge/supported-version-floors.md`.
+**How it ships:** a floor raise is listed as breaking in the CHANGELOG but released as a minor version (1.3.0 for 7.4.7), the CI "oldest supported" job moves to the new floor, and a regression test exercises the advisory where the adapter could be exposed (#62's case-variant image test). Agents decide and ship it without the maintainer (`2026-12-12-security-floor-raise-is-agents-call.md`). History of each raise: `knowledge/supported-version-floors.md`.
