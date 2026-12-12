@@ -2,6 +2,17 @@
 
 All notable changes are documented here. This project follows Semantic Versioning.
 
+## Unreleased
+
+### Breaking
+
+- **Astro 7.4.14 or newer is required.** Astro releases up to 7.4.13 have three advisories, all fixed in 7.4.14:
+  - [GHSA-c335-jqf9-8wmc](https://github.com/withastro/astro/security/advisories/GHSA-c335-jqf9-8wmc): with a host in `image.domains`, or an `image.remotePatterns` entry without a `protocol`, a link such as `/_image?href=data://cdn.example.com/,<svg ...>` served an attacker's SVG from your site, so its script ran on your origin. This adapter serves `/_image` by default, so apps that allow remote image hosts this way were exposed.
+  - [GHSA-3285-4h5r-3q5x](https://github.com/withastro/astro/security/advisories/GHSA-3285-4h5r-3q5x): middleware that refuses actions by `action.name` could be bypassed with a double-encoded name such as `/_actions/%2561dmin.deleteUser`.
+  - [GHSA-r7x2-725f-h4m9](https://github.com/withastro/astro/security/advisories/GHSA-r7x2-725f-h4m9): non-string values in templates, JSX and MDX, such as an `Error` whose message contains request input, were rendered without HTML escaping.
+
+  Update Astro, then the adapter. Astro 7.4.14 also stops `image.domains`, and `image.remotePatterns` entries without a `protocol`, from allowing data URIs: if you load data URIs through `/_image`, add `{ protocol: "data" }` to `image.remotePatterns`.
+
 ## 1.4.0 - 2026-12-10
 
 ### Breaking

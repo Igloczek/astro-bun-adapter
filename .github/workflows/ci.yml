@@ -51,13 +51,13 @@ jobs:
             # The engines.bun floor, not the toolchain pin
             # (test/unit/supported-versions.test.ts checks it).
             bun: 1.4.5
-            astro: 7.4.7
+            astro: 7.4.14
           - target: latest Astro
             bun: 1.4.5
-            astro: ^7.4.7
+            astro: ^7.4.14
           - target: latest Bun and Astro
             bun: latest
-            astro: ^7.4.7
+            astro: ^7.4.14
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

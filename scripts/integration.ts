@@ -824,6 +824,58 @@ async function assertPrerenderedRouting(baseUrl: string) {
   );
 }
 
+/**
+ * GHSA-c335-jqf9-8wmc: a data URI written with an allowed host
+ * (`data://cdn.example.com/,...`) must not pass `image.domains`, or /_image
+ * reflects the attacker's SVG from the site's own origin.
+ */
+async function assertImageDataUriRefused(baseUrl: string) {
+  const href =
+    'data://cdn.example.com/,<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>';
+  const query = new URLSearchParams({ href, f: "svg" });
+  const response = await fetch(`${baseUrl}/_image?${query}`);
+  const body = await response.text();
+  assert.notEqual(
+    response.status,
+    200,
+    `/_image served a data URI through image.domains: ${response.headers.get("content-type")}`,
+  );
+  assert.doesNotMatch(body, /onload/, "/_image reflected a data URI");
+}
+
+/**
+ * GHSA-3285-4h5r-3q5x: middleware that refuses `admin.*` actions must see the
+ * name of the action that runs, however the request path encodes it.
+ */
+async function assertActionNameNotDoubleDecoded(baseUrl: string) {
+  const call = (actionPath: string) =>
+    fetch(`${baseUrl}${actionPath}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: baseUrl },
+      body: "{}",
+    });
+
+  let response = await call("/_actions/admin.ping");
+  assert.equal(
+    response.status,
+    403,
+    `middleware did not see the action: ${await response.text()}`,
+  );
+  for (const actionPath of [
+    "/_actions/%2561dmin.ping",
+    "/_actions/%25/_actions/%2561dmin.ping",
+  ]) {
+    response = await call(actionPath);
+    const body = await response.text();
+    assert.notEqual(
+      response.status,
+      200,
+      `a double-encoded action name ran past middleware: ${actionPath}`,
+    );
+    assert.doesNotMatch(body, /admin pong/, `${actionPath} ran the action`);
+  }
+}
+
 async function testStandalone() {
   const built = path.join(site, "dist");
   await symlink("../server/entry.mjs", path.join(built, "client/leak.mjs"));
@@ -867,6 +919,8 @@ async function testStandalone() {
     await assertImageIgnoresHost(runner.baseUrl, "/api/pixel.png");
     await assertImageSymlinkContained(runner.baseUrl, "/leak.svg");
     await assertImageCaseVariantContained(runner.baseUrl, relocated);
+    await assertImageDataUriRefused(runner.baseUrl);
+    await assertActionNameNotDoubleDecoded(runner.baseUrl);
 
     response = await fetch(`${runner.baseUrl}/session`);
     assert.equal(response.status, 200);
@@ -1199,6 +1253,8 @@ async function testMiddleware() {
     await assertPrerenderedRouting(runner.baseUrl);
     await assertImageLoads(runner.baseUrl, "/api/pixel.png");
     await assertImageIgnoresHost(runner.baseUrl, "/api/pixel.png");
+    await assertImageDataUriRefused(runner.baseUrl);
+    await assertActionNameNotDoubleDecoded(runner.baseUrl);
 
     response = await fetch(`${runner.baseUrl}/api/echo`, {
       method: "POST",

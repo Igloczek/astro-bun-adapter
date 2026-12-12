@@ -1,6 +1,6 @@
 # Supported floors follow security advisories
 
-**Decision:** made in #37 (2026-10-25) when Astro went to `^7.2.8` and Bun to 1.4.4: the adapter does not claim compatibility with Astro or Bun releases that have published advisories, and raises the floor when one appears. Applied again for Astro 7.3.3 (#49) and 7.4.7 (#62).
+**Decision:** made in #37 (2026-10-25) when Astro went to `^7.2.8` and Bun to 1.4.4: the adapter does not claim compatibility with Astro or Bun releases that have published advisories, and raises the floor when one appears. Applied again for Astro 7.3.3 (#49), 7.4.7 (#62) and 7.4.14 (2026-12-12).
 
 **Why:** nobody should run a vulnerable release, and the adapter enables features (`/_image`, outbound `fetch`) that put several of those advisories in reach. Keeping a vulnerable release in range would imply it is fine to use.
 

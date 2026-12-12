@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@igloczek/astro-bun-adapter"><img src="https://img.shields.io/npm/v/@igloczek/astro-bun-adapter?color=cb3837&logo=npm" alt="npm version"></a>
-  <a href="https://astro.build"><img src="https://img.shields.io/badge/Astro-7.4.7%2B-BC52EE?logo=astro&logoColor=white" alt="Astro 7.4.7 or newer"></a>
+  <a href="https://astro.build"><img src="https://img.shields.io/badge/Astro-7.4.14%2B-BC52EE?logo=astro&logoColor=white" alt="Astro 7.4.14 or newer"></a>
   <a href="https://bun.sh"><img src="https://img.shields.io/badge/Bun-1.4.5%2B-14151A?logo=bun&logoColor=white" alt="Bun 1.4.5 or newer"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
 </p>
@@ -33,7 +33,7 @@
 
 ## Requirements
 
-- Astro 7.4.7 or newer
+- Astro 7.4.14 or newer
 - Bun 1.4.5 or newer
 - Node.js for Astro's build tooling, at the version your Astro release requires
 
@@ -157,37 +157,37 @@ If you set `manualChunks` for the server build, leave this adapter's modules out
 
 ## Comparison with other Bun adapters
 
-|                                     | **This** | [Nauverse](https://github.com/TheNaubit/astro-bun) | [Wyatt](https://github.com/wyattjoh/astro-bun-adapter) | [Scaliir](https://github.com/ScaliirDigital/root/tree/main/packages/astro-bun) |
-| ----------------------------------- | :------: | :------------------------------------------------: | :----------------------------------------------------: | :----------------------------------------------------------------------------: |
-| Best for                            | SSR apps |                 Static + some SSR                  |                       SSR + ISR                        |                                 SSR + caching                                  |
-| Declared Astro                      | `^7.4.7` |                       `^7.4`                       |                         `^6.3`                         |                                     `^6.3`                                     |
-| Minimum Bun                         |  1.4.5   |                       1.4.3                        |                          1.0                           |                                      1.3                                       |
-| Latest version                      |  1.4.0   |                       0.1.4                        |                         2.1.1                          |                                     0.1.2                                      |
-| **Astro features**                  |          |                                                    |                                                        |                                                                                |
-| Astro Image (`/_image`)             |    ✅    |                         ✅                         |                           ✅                           |                                       ✅                                       |
-| Sessions                            |    ✅    |                  ⚠️ needs driver                   |                           ✅                           |                                       ✅                                       |
-| Actions                             |    ✅    |                         ✅                         |                           ✅                           |                                       ✅                                       |
-| Server islands                      |    ✅    |                         ✅                         |                           ✅                           |                                       ✅                                       |
-| `astro:env` runtime secrets         |    ✅    |                         ✅                         |                           ✅                           |                                       ✅                                       |
-| Route caching (`Astro.cache`)       |    ✅    |                         ✅                         |                           ✅                           |                                       ✅                                       |
-| Middleware                          |    ✅    |                         ✅                         |                           ✅                           |                                       ✅                                       |
-| `Astro.clientAddress`               |    ✅    |                         ✅                         |                     ⚠️ not in ISR                      |                                       ✅                                       |
-| CSP headers                         |    ✅    |                         ✅                         |                           ✅                           |                                       ✅                                       |
-| Custom 404 page                     |    ✅    |                         ✅                         |                           ❌                           |                                       ❌                                       |
-| Custom 500 page                     |    ✅    |                         ✅                         |                           ✅                           |                                       ✅                                       |
-| `astro preview`                     |    ✅    |                         ✅                         |                           ❌                           |                                   ⚠️ config                                    |
-| **Server**                          |          |                                                    |                                                        |                                                                                |
-| Standalone server                   |    ✅    |                         ✅                         |                           ✅                           |                                       ✅                                       |
-| Handler for own `Bun.serve()`       |    ✅    |                         ✅                         |                           ❌                           |                                       ❌                                       |
-| Trusted proxies (client IP)         |    ✅    |                         ✅                         |                           ❌                           |                                       ❌                                       |
-| Body limit / idle timeout           |    ✅    |                         ✅                         |                           ❌                           |                                       ❌                                       |
-| `reusePort` (Linux)                 |    ✅    |                         ✅                         |                           ❌                           |                                       ❌                                       |
-| Multi-process workers               |    ✅    |                         ✅                         |                           ❌                           |                                       ❌                                       |
-| Workers with your own `Bun.serve()` |    ✅    |                         ❌                         |                           ❌                           |                                       ❌                                       |
-| Setup before workers start          |    ✅    |                         ❌                         |                           ❌                           |                                       ❌                                       |
-| Zero dependencies                   |    ✅    |                         ✅                         |                           ❌                           |                                       ✅                                       |
-| Known security issues               |    0     |                         0                          |                           1                            |                                       2                                        |
-| License                             |   MIT    |                        MIT                         |                          MIT                           |                                     BSD-3                                      |
+|                                     | **This**  | [Nauverse](https://github.com/TheNaubit/astro-bun) | [Wyatt](https://github.com/wyattjoh/astro-bun-adapter) | [Scaliir](https://github.com/ScaliirDigital/root/tree/main/packages/astro-bun) |
+| ----------------------------------- | :-------: | :------------------------------------------------: | :----------------------------------------------------: | :----------------------------------------------------------------------------: |
+| Best for                            | SSR apps  |                 Static + some SSR                  |                       SSR + ISR                        |                                 SSR + caching                                  |
+| Declared Astro                      | `^7.4.14` |                       `^7.4`                       |                         `^6.3`                         |                                     `^6.3`                                     |
+| Minimum Bun                         |   1.4.5   |                       1.4.3                        |                          1.0                           |                                      1.3                                       |
+| Latest version                      |   1.4.0   |                       0.1.4                        |                         2.1.1                          |                                     0.1.2                                      |
+| **Astro features**                  |           |                                                    |                                                        |                                                                                |
+| Astro Image (`/_image`)             |    ✅     |                         ✅                         |                           ✅                           |                                       ✅                                       |
+| Sessions                            |    ✅     |                  ⚠️ needs driver                   |                           ✅                           |                                       ✅                                       |
+| Actions                             |    ✅     |                         ✅                         |                           ✅                           |                                       ✅                                       |
+| Server islands                      |    ✅     |                         ✅                         |                           ✅                           |                                       ✅                                       |
+| `astro:env` runtime secrets         |    ✅     |                         ✅                         |                           ✅                           |                                       ✅                                       |
+| Route caching (`Astro.cache`)       |    ✅     |                         ✅                         |                           ✅                           |                                       ✅                                       |
+| Middleware                          |    ✅     |                         ✅                         |                           ✅                           |                                       ✅                                       |
+| `Astro.clientAddress`               |    ✅     |                         ✅                         |                     ⚠️ not in ISR                      |                                       ✅                                       |
+| CSP headers                         |    ✅     |                         ✅                         |                           ✅                           |                                       ✅                                       |
+| Custom 404 page                     |    ✅     |                         ✅                         |                           ❌                           |                                       ❌                                       |
+| Custom 500 page                     |    ✅     |                         ✅                         |                           ✅                           |                                       ✅                                       |
+| `astro preview`                     |    ✅     |                         ✅                         |                           ❌                           |                                   ⚠️ config                                    |
+| **Server**                          |           |                                                    |                                                        |                                                                                |
+| Standalone server                   |    ✅     |                         ✅                         |                           ✅                           |                                       ✅                                       |
+| Handler for own `Bun.serve()`       |    ✅     |                         ✅                         |                           ❌                           |                                       ❌                                       |
+| Trusted proxies (client IP)         |    ✅     |                         ✅                         |                           ❌                           |                                       ❌                                       |
+| Body limit / idle timeout           |    ✅     |                         ✅                         |                           ❌                           |                                       ❌                                       |
+| `reusePort` (Linux)                 |    ✅     |                         ✅                         |                           ❌                           |                                       ❌                                       |
+| Multi-process workers               |    ✅     |                         ✅                         |                           ❌                           |                                       ❌                                       |
+| Workers with your own `Bun.serve()` |    ✅     |                         ❌                         |                           ❌                           |                                       ❌                                       |
+| Setup before workers start          |    ✅     |                         ❌                         |                           ❌                           |                                       ❌                                       |
+| Zero dependencies                   |    ✅     |                         ✅                         |                           ❌                           |                                       ✅                                       |
+| Known security issues               |     0     |                         0                          |                           1                            |                                       2                                        |
+| License                             |    MIT    |                        MIT                         |                          MIT                           |                                     BSD-3                                      |
 
 ## Compatibility and releases
 
