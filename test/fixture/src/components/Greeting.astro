@@ -1,0 +1,14 @@
+---
+// Rendered by the server island endpoint, never inline in the page.
+interface Props {
+  name: string
+  tags: string[]
+}
+
+const { name, tags } = Astro.props
+const address = Astro.clientAddress
+---
+
+<p data-island="greeting" data-address={address}>
+  island greets {name} with {tags.join("+")}
+</p>
