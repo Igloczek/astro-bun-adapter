@@ -35,20 +35,20 @@ A run may reproduce in a scratch directory: a minimal Astro app (`output: "serve
 
 ## Building and shipping
 
-This repository runs ~99% autonomously under `AGENTS.md`. A real bug or an in-scope request that is non-breaking goes to a `Build #N` thread, which proves it red first, publishes an alpha for the reporter to test when we couldn't reproduce it, and hands the PR to `Chief of staff` (`t3_thread_search` for `Chief of staff`). A new or changed option, default, export, environment variable or supported range goes through the council in `AGENTS.md` before it is proposed on GitHub. A floor raise for a published Astro or Bun advisory is the agents' call once that council agrees; it does not wait for the maintainer.
+This repository runs ~99% autonomously under `AGENTS.md`. A real bug or an in-scope request that is non-breaking goes to a `Build #N` thread, which proves it red first and hands the PR to `Chief of staff` (`t3_thread_search` for `Chief of staff`). A new or changed option, default, export, environment variable or supported range goes through the council in `AGENTS.md` before it is proposed on GitHub. A floor raise for a published Astro or Bun advisory is the agents' call once that council agrees; it does not wait for the maintainer.
 
-- A fix for a reported issue or PR is not released until we are sure it works. Which flow applies depends on whether we reproduced the reported failure (strict definition in `AGENTS.md` "Releases": a test that only exercises the code path does not count; when in doubt, it is not reproduced).
-- **Reproduced:** the PR merges and ships at once as a patch release. Post a new marked comment with the version, `bun add @igloczek/astro-bun-adapter@X.Y.Z`, the test or verification that reproduces it, and a request to confirm on their setup. A report that it still fails reopens the work in a build thread.
-- **Not reproduced:** the `Build #N` thread publishes only an alpha from the unmerged fix branch (`X.Y.Z-alpha.N.n`, mechanics in `AGENTS.md` "Releases"), however urgent the issue, and the reporter flow is:
-  1. **Ask to test.** Post a new marked comment with the alpha version, `bun add @igloczek/astro-bun-adapter@X.Y.Z-alpha.N.n`, what to check and what to report back. Keep the issue open.
-  2. **Wait** for the reporter or another affected user. A report that it still fails goes back to the build thread, and the next build is `.n+1`.
+A fix for a reported issue or PR ships only once a red-first test reproduces the reported failure (strict definition in `AGENTS.md` "Releases": a test that only exercises the code path, or passes on `main`, does not count; when in doubt, it is not reproduced). There are no alpha, beta or other test builds for users, and nothing is built from an unmerged branch for them.
+
+- **Reproduced:** the PR merges and ships at once as a patch release. Post a new marked comment with the version, `bun add @igloczek/astro-bun-adapter@X.Y.Z`, the name of the test that reproduces it, and a request to confirm on their setup. A report that it still fails reopens the work in a build thread.
+- **Not reproduced:** nothing merges or ships for it, however urgent the issue.
+  1. **Ask for a reproduction.** Post a new marked comment asking for a minimal reproduction (a small repo or a StackBlitz) and naming anything else missing from "What to ask reporters for". Claim nothing about a cause or a fix. Keep the issue open.
+  2. **Reproduce from it.** When a reproduction arrives, rebuild it yourself ("Reproducing") and hand it to a `Build #N` thread, which turns it into a red-first test. From there it is the reproduced flow above. If it still doesn't fail for us, say exactly what we ran and what we saw, and ask for what differs.
   3. **One reminder** after about 7 days without an answer, as a new marked comment. Never a second one.
-  4. **Escalate.** Still no answer: leave the issue and PR open. The daily sweep lists it and `Chief of staff` asks the maintainer. Never merge on the assumption that it works.
-  5. **Confirmed:** the PR merges and ships at once as a patch release. The issue gets a new marked comment with the version and `bun add @igloczek/astro-bun-adapter@X.Y.Z`; then the star request below applies.
+  4. **Leave it open.** Still no answer: the issue stays open and the daily sweep lists it. Never merge or ship a guess.
 
   Everything else ships in the Wednesday release. Promise no dates. Link users to the GitHub release; its notes are written in user language as `AGENTS.md` "Releases" describes.
 
-- **Claims language.** Say "fixed" only when we reproduced the problem (name the test or the verification in the comment) or when the reporter confirmed it, and still ask the reporter to confirm a reproduced fix. Otherwise say it should fix it and ask them to try the alpha.
+- **Claims language.** Say "fixed" only when a test reproduces the problem (name it in the comment) or when the reporter confirmed it, and still ask the reporter to confirm a reproduced fix. Without a reproduction, ask for one and claim nothing.
 
   Reproduced and released:
 
@@ -64,18 +64,16 @@ This repository runs ~99% autonomously under `AGENTS.md`. A real bug or an in-sc
   Please confirm it works on your setup too. If it still fails, reply here with the full error.
   ```
 
-  Not reproduced, alpha only:
+  Need a reproduction:
 
   ```markdown
   <!-- triage-agent -->
 
   > 🤖 **AI agent reply.** This is automated delivery, not the maintainer. They may check this issue later.
 
-  This should fix it, but we couldn't verify it on your setup. Please install the test build and let us know if it works:
+  We couldn't reproduce this yet. Could you share a minimal reproduction (a small repo or a StackBlitz) that shows the error? Please include your Astro, Bun and adapter versions, your adapter options in `astro.config.*`, and how you start the server (standalone, middleware, `supervise()` or `astro preview`).
 
-  `bun add @igloczek/astro-bun-adapter@1.4.1-alpha.60.1`
-
-  Then rebuild and start the app the way you did before. Does the error still appear? If it does, the full error and your adapter options help us most.
+  As soon as we can make a test fail the same way, we'll fix it and ship a patch release.
   ```
 
 - Close an issue as fixed only after the stable release that ships the fix, and only when a named test reproduces the failure or the reporter confirmed it. Close with a new marked "Fixed in X.Y.Z" comment that names that test or the confirmation and says that replying with a problem on that version reopens it. A fix verified only by hand stays open until someone confirms it.
