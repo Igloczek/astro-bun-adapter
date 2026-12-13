@@ -1,6 +1,6 @@
 # Reported fixes ship only after a test reproduces them; no pre-release builds
 
-**Decision:** a fix for a user-reported issue or PR ships only once a red-first test reproduces the reported failure: the test fails on `main` with the same error, status or wrong output, under the conditions the report names, and passes with the fix. A test that only exercises the code path, or passes on `main`, does not count; when in doubt it is not reproduced. Then the PR merges and ships at once as a patch, and the comment names the test and asks the reporter to confirm on their setup.
+**Decision:** a fix for a user-reported issue or PR ships only once a red-first test reproduces the reported failure: the test fails on `main` with the same error, status or wrong output, under the conditions the report names, and passes with the fix. A test that only exercises the code path, or passes on `main`, does not count; when in doubt it is not reproduced. Then the PR merges and ships at once as a patch, and the comment names the test and asks the reporter to confirm on their setup. The issue stays open until the reporter confirms (`2026-12-13-issues-close-only-on-confirmation.md`).
 
 When we can't reproduce it, nothing merges or ships. We ask the reporter for a minimal reproduction (a small repo or a StackBlitz), claim nothing, and keep the issue open. One reminder after about 7 days; after that the issue stays open and the daily sweep lists it.
 
