@@ -12,8 +12,17 @@ This repository is triaged by the issue triage agent (`Igloczek/issue-triage-age
 ## Scope
 
 - In scope: anything that stops an Astro server app (`output: "server"`) from running correctly on this adapter, and support for Astro server features (Image, sessions, Actions, server islands, `astro:env`, route caching, middleware, CSP, custom 404/500, `astro preview`), reverse-proxy handling, middleware mode, static asset safety, body limits, timeouts and `reusePort`.
-- Out of scope: TLS termination, WebSockets or other raw `Bun.serve()` options, HTTP/2 and HTTP/3, compression, Unix sockets, an adapter-level response cache, static-site optimisation. Answer with a short marked explanation of why ("What doesn't matter" in `AGENTS.md`) and what to do instead (a reverse proxy or CDN; middleware mode in your own `Bun.serve()` for sockets; Astro's cache providers), label `wontfix` and close.
+- Out of scope: TLS termination, WebSockets or other raw `Bun.serve()` options, HTTP/2 and HTTP/3, compression, Unix sockets, an adapter-level response cache, static-site optimisation. Answer with a short marked explanation of why ("What doesn't matter" in `AGENTS.md`) and what to do instead (a reverse proxy or CDN; middleware mode in your own `Bun.serve()` for sockets; Astro's cache providers), label `wontfix` and leave it open for the maintainer. An out-of-scope request is still about this project, so an agent doesn't close it ("When an issue closes").
 - Security vulnerabilities go privately through [`SECURITY.md`](../SECURITY.md). If one is posted publicly, don't discuss details: point to the advisory form, and tell `Chief of staff`.
+
+## When an issue closes
+
+This overrides the shared triage-agent procedure wherever that procedure would close an issue.
+
+- An issue closes when the reporter confirms the fix, or when the maintainer decides.
+- Agents close only issues that make no sense here: spam, off-topic, not about this project, and duplicates. A duplicate gets a marked comment linking the original and is closed as `not planned` with the `duplicate` label (`gh issue close <N> -R Igloczek/astro-bun-adapter --reason "not planned"`).
+- Nothing else is closed by an agent, ever: no stale, no-reply, no-repro or "awaiting confirmation" closing, and no out-of-scope closing. After the one reminder, the issue stays open.
+- PRs and commits never close issues on merge: write `Refs #N`, never `Fixes #N`, `Closes #N` or `Resolves #N` (in any case or tense).
 
 ## Project memory
 
@@ -76,7 +85,7 @@ A fix for a reported issue or PR ships only once a red-first test reproduces the
   As soon as we can make a test fail the same way, we'll fix it and ship a patch release.
   ```
 
-- Close an issue as fixed only after the stable release that ships the fix, and only when a named test reproduces the failure or the reporter confirmed it. Close with a new marked "Fixed in X.Y.Z" comment that names that test or the confirmation and says that replying with a problem on that version reopens it. A fix verified only by hand stays open until someone confirms it.
+- After the stable release that ships the fix, post the "Fixed in X.Y.Z" comment above and leave the issue open. A named test or another user's confirmation does not close it. When the reporter confirms the fix on that version, close it as `completed` (`gh issue close <N> -R Igloczek/astro-bun-adapter --reason completed`) after the thank-you below.
 - When a reporter confirms the fix, answer or workaround worked ("works now", "thanks, all good"):
   1. Check for a star: `gh api "repos/Igloczek/astro-bun-adapter/stargazers" --paginate --jq '.[].login' | grep -ix '<login>'`.
   2. Not starred: post one short marked reply that thanks them and asks for a star, for example "Glad it's working! If the project is useful to you, a ⭐ on the repo would be much appreciated — it helps others find it and shows that it's actively maintained."
