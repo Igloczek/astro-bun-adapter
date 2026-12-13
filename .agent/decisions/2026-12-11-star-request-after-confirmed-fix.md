@@ -1,9 +1,11 @@
-# Ask for a star once, after a reporter confirms a fix
+# Ask for a star once, in the final "release is live" comment
 
-**Decision:** when a reporter confirms that a fix, an answer or a workaround solved their problem, the agent checks the stargazers list (`gh api "repos/Igloczek/astro-bun-adapter/stargazers" --paginate --jq '.[].login' | grep -ix '<login>'`). If they haven't starred the repo, the marked thank-you reply politely asks for a ⭐ if the project helped; if they have, it only thanks them.
+**Decision:** the star ask goes in the last comment of the issue: the marked "release is live" comment posted when the stable release with the reporter's fix is out (`2026-12-13-release-on-confirmed-fix.md`). Before posting it, the agent checks the stargazers list (`gh api "repos/Igloczek/astro-bun-adapter/stargazers" --paginate --jq '.[].login' | grep -ix '<login>'`) and the reporter's earlier issues and discussions. If they haven't starred and were never asked, the comment ends with a polite ask for a ⭐ and a direct link to `https://github.com/Igloczek/astro-bun-adapter`; otherwise it leaves stars out. When the reporter confirms, the issue closes as `completed` without another comment, so the ask stays the last comment. If they say it still fails, the reproduction flow restarts, and a later "release is live" comment carries the ask only if it was never sent.
 
-**Why:** the maintainer asked for it on 2026-12-11. The project is completely free, and stars are its most visible public signal of quality and support.
+An issue resolved by an answer or a workaround, with no release, ends the same way: when the reporter confirms it worked, one final marked reply thanks them and carries the same ask if they are eligible, and the issue closes as `completed`. That reply is the last comment.
 
-**Guardrails:** at most once per user per repo (check their earlier issues and discussions first); only after they confirm success, never in the fix PR; never a condition for help; never a follow-up or reminder.
+**Why:** the maintainer asked for star requests on 2026-12-11. The project is completely free, and stars are its most visible public signal of quality and support. On 2026-12-13 the maintainer moved the ask from the reporter's confirmation to the "release is live" comment, so it lands once, together with the news, as the thread's last word instead of a separate thank-you after the fact. This replaces the 2026-12-11 version, which sent a thank-you with the ask after the reporter confirmed.
 
-**How to apply:** the rule lives in `AGENTS.md` "GitHub communication", and the steps in `.github/triage.md` "Building and shipping".
+**Guardrails:** at most once per user per repo; never in a fix PR; never a condition for help; never a follow-up or reminder.
+
+**How to apply:** the rule lives in `AGENTS.md` "GitHub communication", and the steps and template in `.github/triage.md` "Building and shipping".

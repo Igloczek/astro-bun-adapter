@@ -49,30 +49,40 @@ This repository runs ~99% autonomously under `AGENTS.md`. A real bug or an in-sc
 
 A fix for a reported issue or PR ships only once a red-first test reproduces the reported failure (strict definition in `AGENTS.md` "Releases": a test that only exercises the code path, or passes on `main`, does not count; when in doubt, it is not reproduced). There are no alpha, beta or other test builds for users, and nothing is built from an unmerged branch for them.
 
-- **Reproduced:** the PR merges and ships at once as a patch release. Post a new marked comment with the version, `bun add @igloczek/astro-bun-adapter@X.Y.Z`, the name of the test that reproduces it, and a request to confirm on their setup. A report that it still fails reopens the work in a build thread.
+- **Reproduced:** the PR merges and the stable release is cut right after it (`AGENTS.md` "Releases", "When a release ships"; it waits only to ship together with work on another issue that has already started). Then post the final "release is live" comment below. A report that it still fails reopens the work in a build thread.
 - **Not reproduced:** nothing merges or ships for it, however urgent the issue.
   1. **Ask for a reproduction.** Post a new marked comment asking for a minimal reproduction (a small repo or a StackBlitz) and naming anything else missing from "What to ask reporters for". Claim nothing about a cause or a fix. Keep the issue open.
   2. **Reproduce from it.** When a reproduction arrives, rebuild it yourself ("Reproducing") and hand it to a `Build #N` thread, which turns it into a red-first test. From there it is the reproduced flow above. If it still doesn't fail for us, say exactly what we ran and what we saw, and ask for what differs.
   3. **One reminder** after about 7 days without an answer, as a new marked comment. Never a second one.
   4. **Leave it open.** Still no answer: the issue stays open and the daily sweep lists it. Never merge or ship a guess.
 
-  Everything else ships in the Wednesday release. Promise no dates. Link users to the GitHub release; its notes are written in user language as `AGENTS.md` "Releases" describes.
+  There is no release cadence: every user-facing change ships as a stable release right after it merges. Promise no dates. Link users to the GitHub release; its notes are written in user language as `AGENTS.md` "Releases" describes.
 
 - **Claims language.** Say "fixed" only when a test reproduces the problem (name it in the comment) or when the reporter confirmed it, and still ask the reporter to confirm a reproduced fix. Without a reproduction, ask for one and claim nothing.
 
-  Reproduced and released:
+  Reproduced and released (the final "release is live" comment; keep the last paragraph only if the star check below says to ask):
 
-  ```markdown
+  ````markdown
   <!-- triage-agent -->
 
   > 🤖 **AI agent reply.** This is automated delivery, not the maintainer. They may check this issue later.
 
-  Fixed in [1.4.1](https://github.com/Igloczek/astro-bun-adapter/releases/tag/v1.4.1). The new test `<name>` in `test/unit/<file>.test.ts` reproduces this error on 1.4.0 and passes with the fix:
+  The release with your fix is live: **[1.4.1](https://github.com/Igloczek/astro-bun-adapter/releases/tag/v1.4.1)**.
 
-  `bun add @igloczek/astro-bun-adapter@1.4.1`
+  Update with:
 
-  Please confirm it works on your setup too. If it still fails, reply here with the full error.
+  ```sh
+  bun add @igloczek/astro-bun-adapter@1.4.1
+  # or
+  npm i @igloczek/astro-bun-adapter@1.4.1
   ```
+
+  npm: https://www.npmjs.com/package/@igloczek/astro-bun-adapter/v/1.4.1
+
+  The new test `<name>` in `test/unit/<file>.test.ts` reproduces this error on 1.4.0 and passes with the fix. Please confirm it works on your setup too. If it still fails, reply here with the full error.
+
+  If the adapter is useful to you, a ⭐ on [the repository](https://github.com/Igloczek/astro-bun-adapter) would be much appreciated: it helps others find it and shows that it's actively maintained.
+  ````
 
   Need a reproduction:
 
@@ -86,12 +96,14 @@ A fix for a reported issue or PR ships only once a red-first test reproduces the
   As soon as we can make a test fail the same way, we'll fix it and ship a patch release.
   ```
 
-- After the stable release that ships the fix, post the "Fixed in X.Y.Z" comment above and leave the issue open. A named test or another user's confirmation does not close it. When the reporter confirms the fix on that version, close it as `completed` (`gh issue close <N> -R Igloczek/astro-bun-adapter --reason completed`) after the thank-you below.
-- When a reporter confirms the fix, answer or workaround worked ("works now", "thanks, all good"):
+- After the stable release that ships the fix, post the "release is live" comment above as the last comment in the issue, and leave the issue open. A named test or another user's confirmation does not close it. Before posting it, decide the star paragraph:
   1. Check for a star: `gh api "repos/Igloczek/astro-bun-adapter/stargazers" --paginate --jq '.[].login' | grep -ix '<login>'`.
-  2. Not starred: post one short marked reply that thanks them and asks for a star, for example "Glad it's working! If the project is useful to you, a ⭐ on the repo would be much appreciated — it helps others find it and shows that it's actively maintained."
-  3. Starred: just thank them, without mentioning stars.
+  2. Check for an earlier ask in their issues and discussions here (`gh search issues --repo Igloczek/astro-bun-adapter --involves <login>`).
+  3. Not starred and never asked: keep the star paragraph. Starred, or asked before: drop it, without mentioning stars.
 
-  Ask each user at most once: first check their earlier issues and discussions here (`gh search issues --repo Igloczek/astro-bun-adapter --involves <login>`) for an earlier ask. Ask only after they confirm success, never in the fix PR, never as a condition for help, and never follow up.
+  Never ask in the fix PR, never as a condition for help, and never follow up.
+
+- When the reporter confirms the fix on that version ("works now", "thanks, all good"), close the issue as `completed` (`gh issue close <N> -R Igloczek/astro-bun-adapter --reason completed`) without another comment, so the "release is live" comment stays the last one. If they say it still fails instead, the reproduction flow above restarts; a later "release is live" comment carries the star paragraph only if it was never sent.
+- An issue resolved by an answer or a workaround, with no release: when the reporter confirms it worked, run the same star check, post one final marked reply that thanks them and, if they are eligible, ends with the star paragraph from the template above (with its repo link), then close the issue as `completed`. That reply is the last comment.
 
 - Every agent comment starts with the marker in `AGENTS.md` ("GitHub communication"). News goes in a new comment, never an edit.
