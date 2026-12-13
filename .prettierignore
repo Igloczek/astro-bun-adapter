@@ -2,3 +2,6 @@ bun.lock
 dist/
 node_modules/
 test/fixture/dist/
+# The vendored OSS autopilot playbook and the FAQ generated from it are never rewritten here.
+.agent/oss/
+docs/FAQ.md

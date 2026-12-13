@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# The regression guard, run on the exact commit before every release.
+#
+#   scripts/guard [BASE]   BASE defaults to origin/main; for a release, pass
+#                          the previous release tag.
+#
+# 1. The unit tests with coverage, and every line of src/ changed since BASE
+#    must be covered (scripts/changed-coverage.ts).
+# 2. The real-path tests: the packed Astro fixture, a real `astro build`
+#    served by real standalone, middleware, supervisor and preview servers
+#    and checked over HTTP (scripts/integration.ts).
+set -euo pipefail
+
+case "${1:-}" in
+  -h | --help)
+    sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
+    exit 0
+    ;;
+esac
+# The playbook passes the base ref as the last argument.
+base=origin/main
+[ "$#" -eq 0 ] || base="${!#}"
+
+cd "$(dirname "$0")/.."
+git rev-parse --verify --quiet "$base^{commit}" >/dev/null || {
+  echo "guard: unknown base ref $base" >&2
+  exit 2
+}
+
+coverage="$(mktemp -d "${TMPDIR:-/var/tmp}/astro-bun-guard.XXXXXX")"
+trap 'rm -rf "$coverage"' EXIT
+
+echo "guard: unit tests with coverage" >&2
+bun test --parallel test/unit --coverage --coverage-reporter=lcov \
+  "--coverage-dir=$coverage"
+bun scripts/changed-coverage.ts "$coverage/lcov.info" "$base"
+
+echo "guard: real-path tests (packed Astro fixture)" >&2
+scripts/verify --integration
+echo "✓ guard passed against $base" >&2

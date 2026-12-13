@@ -1,0 +1,72 @@
+{
+  "$schema": "./oss/oss.schema.json",
+  "schemaVersion": 1,
+  "repo": "Igloczek/astro-bun-adapter",
+  "defaultBranch": "main",
+  "channel": "npm",
+  "package": "@igloczek/astro-bun-adapter",
+  "tagPrefix": "v",
+  "maintainer": "Igloczek",
+  "verify": "scripts/verify",
+  "guard": "scripts/guard",
+  "audit": "bun audit",
+  "release": {
+    "command": "Release X.Y.Z pull request (version, CHANGELOG, README \"Latest version\"), then git tag vX.Y.Z <merge sha> && git push origin vX.Y.Z; publish.yml publishes to npm",
+    "doc": "CONTRIBUTING.md#releasing"
+  },
+  "prune": "manual",
+  "maintenance": "daily",
+  "docs": {
+    "triage": ".github/triage.md",
+    "upstream": "CONTRIBUTING.md#testing-against-another-astro-or-bun",
+    "security": "SECURITY.md"
+  },
+  "upstream": [
+    {
+      "name": "astro",
+      "source": "npm",
+      "repo": "withastro/astro",
+      "advisories": true,
+      "watch": "New server features (to support), adapter and integration API changes, image endpoint, sessions, actions, server islands, cache providers, CSP; advisories against the peerDependencies floor"
+    },
+    {
+      "name": "@astrojs/node",
+      "source": "npm",
+      "repo": "withastro/astro",
+      "watch": "Not a dependency: the integration contract this adapter mirrors; carry its fixes over"
+    },
+    {
+      "name": "oven-sh/bun",
+      "source": "github",
+      "advisories": true,
+      "watch": "Bun.serve() behaviour, fetch, signals and reusePort; advisories against the engines.bun floor"
+    }
+  ],
+  "faq": {
+    "update": "```sh\nbun add {package}@latest\n# or\nnpm i {package}@latest\n```\n\nThen rebuild (`astro build`) and restart the server. The npm page lists every version: https://www.npmjs.com/package/{package}?activeTab=versions",
+    "rollback": "Install the version you want, rebuild and restart:\n\n```sh\nbun add {package}@X.Y.Z\n# or\nnpm i {package}@X.Y.Z\n```\n\nThe [CHANGELOG](https://github.com/{repo}/blob/main/CHANGELOG.md) says what changed in each version.",
+    "diagnostics": "- Your Astro, Bun and adapter versions (`bun pm ls`, `bun --version`) and your OS.\n- The adapter options from `astro.config.*` and any `ASTRO_BUN_*`, `HOST` or `PORT` environment variables.\n- How you start the server: standalone (`bun ./dist/server/entry.mjs`), middleware mode (the `handler` in your own `Bun.serve()`), `supervise()`, or `astro preview`.\n- Whether a reverse proxy or CDN is in front, and which forwarded headers it sets.\n- The full error or the unexpected response.\n- A minimal reproduction: a small repository or a StackBlitz project that shows it, with the exact commands.",
+    "extra": [
+      {
+        "id": "astro-url-shows-localhost",
+        "question": "Astro.url shows localhost, or form and Action posts return 403",
+        "answer": "The adapter ignores the `Host` header unless Astro's `security.allowedDomains` lists it, as `@astrojs/node` does. Add your public domain:\n\n```ts\nsecurity: {\n  allowedDomains: [{ hostname: \"example.com\", protocol: \"https\" }],\n},\n```\n\n`X-Forwarded-Host` is always ignored."
+      },
+      {
+        "id": "client-ip-behind-a-proxy",
+        "question": "Astro.clientAddress is my proxy's IP",
+        "answer": "List the proxy's address in the adapter's `trustedProxies` option: `X-Forwarded-For` is only read from those peers. For a proxy in Docker, that is the proxy container's IP. See the [README](https://github.com/{repo}#readme) for the option."
+      },
+      {
+        "id": "middleware-mode",
+        "question": "Middleware mode: images, shutdown or static files misbehave",
+        "answer": "- Pass the port you listen on: `handler(request, { clientAddress, serverPort: server.port })`, or Astro Image can't load local images.\n- Your own `Bun.serve()` owns shutdown: handle `SIGTERM` and `SIGINT` with `await server.stop()`.\n- Your server serves `dist/client` (including `/_astro/`) itself.\n- For several processes, use `supervise()` and pass `reusePort: options.reusePort`."
+      },
+      {
+        "id": "sessions-location",
+        "question": "Sessions are lost or can't be written after an update",
+        "answer": "Default filesystem sessions live in `node_modules/.astro/sessions` relative to the directory the server starts from, as in `@astrojs/node`. Start the server from the app directory, or set `session.driver` to pin a location."
+      }
+    ]
+  }
+}

@@ -8,4 +8,4 @@ An issue resolved by an answer or a workaround, with no release, ends the same w
 
 **Guardrails:** at most once per user per repo; never in a fix PR; never a condition for help; never a follow-up or reminder.
 
-**How to apply:** the rule lives in `AGENTS.md` "GitHub communication", and the steps and template in `.github/triage.md` "Building and shipping".
+**How to apply:** since the playbook adoption (`2026-12-13-adopt-oss-autopilot-playbook.md`) the rule is the playbook's standing rule 1 and `.agent/oss/topics/final-comment.md`; the gate (`oss_issue.py final`) generates the comment.

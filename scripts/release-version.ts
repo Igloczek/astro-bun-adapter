@@ -1,5 +1,5 @@
 // Guards a pushed release tag before `.github/workflows/publish.yml` publishes
-// anything. Only stable versions are released (AGENTS.md "Releases"), always to
+// anything. Only stable versions are released (CONTRIBUTING.md "Releasing"), always to
 // npm `latest`, and an npm publish cannot be taken back, so any tag that is not
 // a plain `vX.Y.Z` matching package.json fails the run.
 //
