@@ -39,6 +39,13 @@ jobs:
           test "v${package_version}" = "$GITHUB_REF_NAME"
           scripts/verify --full
 
+      # The npm dist-tag and GitHub pre-release flag come from the version, so a
+      # stable release is the only one that can become npm `latest` or the
+      # GitHub "Latest" release. An unrecognised version fails here.
+      - name: Choose release channel
+        id: channel
+        run: bun scripts/release-channel.ts "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+
       - name: Check registry
         id: registry
         run: |
@@ -52,11 +59,18 @@ jobs:
 
       - name: Publish with provenance
         if: steps.registry.outputs.publish == 'true'
-        run: npm publish
+        env:
+          DIST_TAG: ${{ steps.channel.outputs.dist-tag }}
+        run: npm publish --tag "$DIST_TAG"
 
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ steps.channel.outputs.prerelease }}
         run: |
+          channel=()
+          if [ "$PRERELEASE" = true ]; then
+            channel=(--prerelease --latest=false)
+          fi
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || \
-            gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes --title "$GITHUB_REF_NAME"
+            gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes --title "$GITHUB_REF_NAME" "${channel[@]}"
