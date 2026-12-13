@@ -17,11 +17,24 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.4.5
+
+      # Only stable versions are released, always to npm `latest`. A tag that
+      # is not a plain vX.Y.Z matching package.json fails before anything else.
+      - name: Check stable release tag
+        run: bun scripts/release-version.ts "$GITHUB_REF_NAME"
+
+      # Releases are built from main only, never from an unmerged branch.
+      - name: Check tag is on main
+        run: |
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
 
       - name: Set up Node and npm trusted publishing
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -34,17 +47,7 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Verify release
-        run: |
-          package_version=$(node -p 'require("./package.json").version')
-          test "v${package_version}" = "$GITHUB_REF_NAME"
-          scripts/verify --full
-
-      # The npm dist-tag and GitHub pre-release flag come from the version, so a
-      # stable release is the only one that can become npm `latest` or the
-      # GitHub "Latest" release. An unrecognised version fails here.
-      - name: Choose release channel
-        id: channel
-        run: bun scripts/release-channel.ts "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+        run: scripts/verify --full
 
       - name: Check registry
         id: registry
@@ -59,18 +62,11 @@ jobs:
 
       - name: Publish with provenance
         if: steps.registry.outputs.publish == 'true'
-        env:
-          DIST_TAG: ${{ steps.channel.outputs.dist-tag }}
-        run: npm publish --tag "$DIST_TAG"
+        run: npm publish --tag latest
 
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-          PRERELEASE: ${{ steps.channel.outputs.prerelease }}
         run: |
-          channel=()
-          if [ "$PRERELEASE" = true ]; then
-            channel=(--prerelease --latest=false)
-          fi
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || \
-            gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes --title "$GITHUB_REF_NAME" "${channel[@]}"
+            gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes --title "$GITHUB_REF_NAME"
