@@ -2,7 +2,7 @@
 
 All notable changes are documented here. This project follows Semantic Versioning.
 
-## Unreleased
+## 1.5.0 - 2026-12-13
 
 ### Breaking
 
