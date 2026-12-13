@@ -104,5 +104,6 @@ A fix for a reported issue or PR ships only once a red-first test reproduces the
   Never ask in the fix PR, never as a condition for help, and never follow up.
 
 - When the reporter confirms the fix on that version ("works now", "thanks, all good"), close the issue as `completed` (`gh issue close <N> -R Igloczek/astro-bun-adapter --reason completed`) without another comment, so the "release is live" comment stays the last one. If they say it still fails instead, the reproduction flow above restarts; a later "release is live" comment carries the star paragraph only if it was never sent.
+- An issue resolved by an answer or a workaround, with no release: when the reporter confirms it worked, run the same star check, post one final marked reply that thanks them and, if they are eligible, ends with the star paragraph from the template above (with its repo link), then close the issue as `completed`. That reply is the last comment.
 
 - Every agent comment starts with the marker in `AGENTS.md` ("GitHub communication"). News goes in a new comment, never an edit.
