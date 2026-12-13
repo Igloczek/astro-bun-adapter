@@ -22,6 +22,7 @@ This overrides the shared triage-agent procedure wherever that procedure would c
 - An issue closes when the reporter confirms the fix, or when the maintainer decides.
 - Agents close only issues that make no sense here: spam, off-topic, not about this project, and duplicates. A duplicate gets a marked comment linking the original and is closed as `not planned` with the `duplicate` label (`gh issue close <N> -R Igloczek/astro-bun-adapter --reason "not planned"`).
 - Nothing else is closed by an agent, ever: no stale, no-reply, no-repro or "awaiting confirmation" closing, and no out-of-scope closing. After the one reminder, the issue stays open.
+- Issues closed before this rule (2026-12-13) stay closed: don't reopen or re-audit them. Reopen one only if its reporter replies that it still doesn't work, and triage it as a live report.
 - PRs and commits never close issues on merge: write `Refs #N`, never `Fixes #N`, `Closes #N` or `Resolves #N` (in any case or tense).
 
 ## Project memory
