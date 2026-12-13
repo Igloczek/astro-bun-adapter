@@ -78,7 +78,7 @@ This repository runs ~99% autonomously under `AGENTS.md`. A real bug or an in-sc
   Then rebuild and start the app the way you did before. Does the error still appear? If it does, the full error and your adapter options help us most.
   ```
 
-- Close an issue as fixed only after the stable release that ships the reproduced or confirmed fix, with a new marked "Fixed in X.Y.Z" comment. If a user reports the problem again on that version, reopen it.
+- Close an issue as fixed only after the stable release that ships the fix, and only when a named test reproduces the failure or the reporter confirmed it. Close with a new marked "Fixed in X.Y.Z" comment that names that test or the confirmation and says that replying with a problem on that version reopens it. A fix verified only by hand stays open until someone confirms it.
 - When a reporter confirms the fix, answer or workaround worked ("works now", "thanks, all good"):
   1. Check for a star: `gh api "repos/Igloczek/astro-bun-adapter/stargazers" --paginate --jq '.[].login' | grep -ix '<login>'`.
   2. Not starred: post one short marked reply that thanks them and asks for a star, for example "Glad it's working! If the project is useful to you, a ⭐ on the repo would be much appreciated — it helps others find it and shows that it's actively maintained."
