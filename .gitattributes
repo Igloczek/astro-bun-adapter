@@ -1,1 +1,4 @@
 .agent/memory-vectors/** binary -diff
+# The vendored OSS autopilot playbook is checked against its upstream hash byte for byte.
+.agent/oss/** -text linguist-vendored
+docs/FAQ.md linguist-generated

@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { assertStableRelease } from "../../scripts/release-version.ts";
 
 // An npm publish cannot be taken back, and only stable versions are ever
-// published (AGENTS.md "Releases"). Any tag that is not a plain `vX.Y.Z`
+// published (CONTRIBUTING.md "Releasing"). Any tag that is not a plain `vX.Y.Z`
 // matching package.json must stop the publish run before anything goes out.
 //
 // publish.yml is read from disk, so `scripts/verify --changed` does not rerun
