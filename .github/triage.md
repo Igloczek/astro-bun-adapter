@@ -35,9 +35,11 @@ A run may reproduce in a scratch directory: a minimal Astro app (`output: "serve
 
 ## Building and shipping
 
-This repository runs ~99% autonomously under `AGENTS.md`. A real bug or an in-scope request that is non-breaking goes to a `Build #N` thread, which proves it red first, publishes an alpha for the reporter to test and hands the PR to `Chief of staff` (`t3_thread_search` for `Chief of staff`). A new or changed option, default, export, environment variable or supported range goes through the council in `AGENTS.md` before it is proposed on GitHub. A floor raise for a published Astro or Bun advisory is the agents' call once that council agrees; it does not wait for the maintainer.
+This repository runs ~99% autonomously under `AGENTS.md`. A real bug or an in-scope request that is non-breaking goes to a `Build #N` thread, which proves it red first, publishes an alpha for the reporter to test when we couldn't reproduce it, and hands the PR to `Chief of staff` (`t3_thread_search` for `Chief of staff`). A new or changed option, default, export, environment variable or supported range goes through the council in `AGENTS.md` before it is proposed on GitHub. A floor raise for a published Astro or Bun advisory is the agents' call once that council agrees; it does not wait for the maintainer.
 
-- A fix for a reported issue or PR is not merged until it is confirmed. The `Build #N` thread publishes an alpha from the unmerged fix branch (`X.Y.Z-alpha.N.n`, mechanics in `AGENTS.md` "Releases"), and the reporter flow is:
+- A fix for a reported issue or PR is not released until we are sure it works. Which flow applies depends on whether we reproduced the reported failure (strict definition in `AGENTS.md` "Releases": a test that only exercises the code path does not count; when in doubt, it is not reproduced).
+- **Reproduced:** the PR merges and ships at once as a patch release. Post a new marked comment with the version, `bun add @igloczek/astro-bun-adapter@X.Y.Z`, the test or verification that reproduces it, and a request to confirm on their setup. A report that it still fails reopens the work in a build thread.
+- **Not reproduced:** the `Build #N` thread publishes only an alpha from the unmerged fix branch (`X.Y.Z-alpha.N.n`, mechanics in `AGENTS.md` "Releases"), however urgent the issue, and the reporter flow is:
   1. **Ask to test.** Post a new marked comment with the alpha version, `bun add @igloczek/astro-bun-adapter@X.Y.Z-alpha.N.n`, what to check and what to report back. Keep the issue open.
   2. **Wait** for the reporter or another affected user. A report that it still fails goes back to the build thread, and the next build is `.n+1`.
   3. **One reminder** after about 7 days without an answer, as a new marked comment. Never a second one.
@@ -46,7 +48,23 @@ This repository runs ~99% autonomously under `AGENTS.md`. A real bug or an in-sc
 
   Everything else ships in the Wednesday release. Promise no dates. Link users to the GitHub release; its notes are written in user language as `AGENTS.md` "Releases" describes.
 
-- **Claims language.** Say "fixed" only when a concrete test reproduces the problem and passes (name the test in the comment) or when the reporter confirmed it. Otherwise say it should fix it and ask them to try it. For example:
+- **Claims language.** Say "fixed" only when we reproduced the problem (name the test or the verification in the comment) or when the reporter confirmed it, and still ask the reporter to confirm a reproduced fix. Otherwise say it should fix it and ask them to try the alpha.
+
+  Reproduced and released:
+
+  ```markdown
+  <!-- triage-agent -->
+
+  > 🤖 **AI agent reply.** This is automated delivery, not the maintainer. They may check this issue later.
+
+  Fixed in [1.4.1](https://github.com/Igloczek/astro-bun-adapter/releases/tag/v1.4.1). The new test `<name>` in `test/unit/<file>.test.ts` reproduces this error on 1.4.0 and passes with the fix:
+
+  `bun add @igloczek/astro-bun-adapter@1.4.1`
+
+  Please confirm it works on your setup too. If it still fails, reply here with the full error.
+  ```
+
+  Not reproduced, alpha only:
 
   ```markdown
   <!-- triage-agent -->
@@ -60,9 +78,7 @@ This repository runs ~99% autonomously under `AGENTS.md`. A real bug or an in-sc
   Then rebuild and start the app the way you did before. Does the error still appear? If it does, the full error and your adapter options help us most.
   ```
 
-  With a test that reproduces it: "The new test `<name>` in `test/unit/<file>.test.ts` reproduces this and passes with the fix. Please install `@igloczek/astro-bun-adapter@1.4.1-alpha.60.1` to check it on your setup too."
-
-- Close an issue as fixed only after the stable release that ships the confirmed fix, with a new marked "Fixed in X.Y.Z" comment. If a user reports the problem again on that version, reopen it.
+- Close an issue as fixed only after the stable release that ships the reproduced or confirmed fix, with a new marked "Fixed in X.Y.Z" comment. If a user reports the problem again on that version, reopen it.
 - When a reporter confirms the fix, answer or workaround worked ("works now", "thanks, all good"):
   1. Check for a star: `gh api "repos/Igloczek/astro-bun-adapter/stargazers" --paginate --jq '.[].login' | grep -ix '<login>'`.
   2. Not starred: post one short marked reply that thanks them and asks for a star, for example "Glad it's working! If the project is useful to you, a ⭐ on the repo would be much appreciated — it helps others find it and shows that it's actively maintained."
