@@ -1,0 +1,15 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "import", "unicorn", "node", "promise", "oxc"],
+  "categories": { "correctness": "error" },
+  "rules": {
+    "no-shadow": "warn",
+    "typescript/no-unnecessary-type-assertion": "warn",
+    "typescript/no-floating-promises": "error",
+    "typescript/no-misused-promises": "error",
+    "import/no-cycle": "error",
+    "import/no-duplicates": "error",
+    "promise/no-return-wrap": "error",
+    "unicorn/no-array-sort": "warn"
+  }
+}

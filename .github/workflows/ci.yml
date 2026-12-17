@@ -35,7 +35,7 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Verify
+      - name: Verify formatting (Oxfmt), type-aware lint (Oxlint), types, tests and package
         run: scripts/verify --full
 
   integration:
