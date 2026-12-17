@@ -19,7 +19,7 @@ describe("generated config modules", () => {
     ]) {
       const literal = toLiteral(value);
       expect(literal).not.toMatch(unsafeChars);
-      expect(new Function(`return ${literal};`)()).toEqual(value);
+      expect(JSON.parse(literal)).toEqual(value);
     }
     expect(toLiteral(undefined)).toBe("undefined");
   });

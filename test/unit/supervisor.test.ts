@@ -111,7 +111,7 @@ describe.concurrent("supervise", () => {
   test("starts indexed workers and forwards SIGTERM to them", async () => {
     const supervisor = startSupervisor({});
     const started = await supervisor.waitFor(workers, "started ");
-    expect(started.sort()).toEqual(
+    expect(started.toSorted()).toEqual(
       Array.from({ length: workers }, (_, index) => `started ${index}`),
     );
 
@@ -194,13 +194,11 @@ describe.concurrent("supervise", () => {
 
   test("rejects invalid options", async () => {
     const { supervise } = await import("../../src/supervisor.ts");
-    await expect(supervise({ command: [], workers: 1 })).rejects.toThrow(
-      "command",
-    );
-    await expect(supervise({ command: ["bun"], workers: 0 })).rejects.toThrow(
+    expect(supervise({ command: [], workers: 1 })).rejects.toThrow("command");
+    expect(supervise({ command: ["bun"], workers: 0 })).rejects.toThrow(
       "workers",
     );
-    await expect(
+    expect(
       supervise({ command: ["bun"], workers: 1, shutdownTimeout: -1 }),
     ).rejects.toThrow("shutdownTimeout");
   });

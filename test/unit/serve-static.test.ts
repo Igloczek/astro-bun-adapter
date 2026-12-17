@@ -5,6 +5,7 @@ import path from "node:path";
 
 import type { BaseApp } from "astro/app";
 
+import { createAppHandler } from "../../src/serve-app.ts";
 import { createStaticHandler } from "../../src/serve-static.ts";
 import type { Options } from "../../src/types.ts";
 
@@ -178,4 +179,27 @@ describe("static headers of a prerendered page", () => {
     expect(await response?.text()).toBe("built");
     expect(response?.headers.get("x-page")).toBeNull();
   });
+});
+
+test("reads a prerendered error page for a Request input", async () => {
+  await writeFile(path.join(client, "404.html"), "custom error");
+  const app = {
+    getAllowedDomains: () => [],
+    match: () => undefined,
+    adapterLogger: console,
+    render: (
+      _request: Request,
+      options: { prerenderedErrorPageFetch: typeof fetch },
+    ) =>
+      options.prerenderedErrorPageFetch(
+        new Request("http://localhost/404.html"),
+      ),
+  } as unknown as BaseApp;
+  const handle = createAppHandler(app, {
+    server: "src",
+    client,
+    trustedProxies: new Array<string>(),
+  } as Options);
+  const response = await handle(new Request("http://localhost/missing"));
+  expect(await response.text()).toBe("custom error");
 });

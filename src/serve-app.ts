@@ -142,7 +142,7 @@ export function createAppHandler(
   const fallbackServerPort = defaultServerPort(options.port);
 
   const prerenderedErrorPageFetch = async (url: URL | RequestInfo) => {
-    const { pathname } = new URL(url.toString());
+    const { pathname } = new URL(url instanceof Request ? url.url : url);
     if (
       pathname.endsWith("/404.html") ||
       pathname.endsWith("/404/index.html")

@@ -95,5 +95,9 @@ export default function standalone(
     logListeningOn(app.adapterLogger, server.server, host);
   }
   void server.closed().finally(() => app.logger.close());
-  return { server: server.server, done: server.closed(), stop: server.stop };
+  return {
+    server: server.server,
+    done: server.closed(),
+    stop: (force?: boolean) => server.stop(force),
+  };
 }
