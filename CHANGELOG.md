@@ -2,6 +2,12 @@
 
 All notable changes are documented here. This project follows Semantic Versioning.
 
+## Unreleased
+
+### Fixed
+
+- **Static files whose names need percent-encoding are served.** A file such as `public/my file.txt`, `public/zdjęcie.jpg` or a built `_astro/` asset with a space was requested as `/my%20file.txt` and fell through to the app's 404, because the file lookup used the still-encoded path. The standalone server now decodes each path segment once and uses that one path for the file lookup, the dotfile check (with its `/.well-known/` exception), the immutable `Cache-Control` for `_astro/` and the directory index, as `@astrojs/node` does. An encoded `/`, `\` or NUL inside a segment (`..%2f`, `%2f.secret`, `%5c`, `%00`) never becomes a separator and is not served.
+
 ## 1.5.0 - 2026-12-13
 
 ### Breaking
