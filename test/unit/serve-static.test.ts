@@ -19,12 +19,16 @@ beforeAll(async () => {
   await mkdir(path.join(client, "_astro"), { recursive: true });
   await mkdir(path.join(client, ".well-known"), { recursive: true });
   await mkdir(path.join(client, "dir name"), { recursive: true });
+  await mkdir(path.join(client, "zdjęcie"), { recursive: true });
+  await mkdir(path.join(client, "built"), { recursive: true });
   await writeFile(path.join(client, "plain.txt"), "plain");
   await writeFile(path.join(client, "my file.txt"), "space");
   await writeFile(path.join(client, "zdjęcie.txt"), "non-ascii");
   await writeFile(path.join(client, "a+b.txt"), "plus");
   await writeFile(path.join(client, "_astro", "a b.js"), "asset");
   await writeFile(path.join(client, "dir name", "index.html"), "directory");
+  await writeFile(path.join(client, "zdjęcie", "index.html"), "page");
+  await writeFile(path.join(client, "built", "index.html"), "built");
   await writeFile(path.join(client, ".secret"), "secret");
   await writeFile(path.join(client, ".well-known", "security.txt"), "contact");
   await writeFile(path.join(outside, "outside.txt"), "outside");
@@ -33,6 +37,13 @@ beforeAll(async () => {
 afterAll(async () => {
   await rm(outside, { recursive: true, force: true });
 });
+
+// Astro writes `_headers.json` keys decoded, and matches decoded paths.
+const headersMap = [
+  { pathname: "/zdjęcie", headers: [{ key: "x-page", value: "zdjecie" }] },
+  { pathname: "/built", headers: [{ key: "x-page", value: "built" }] },
+];
+const prerendered = new Set(["/zdjęcie"]);
 
 type TrailingSlash = "never" | "ignore" | "always";
 const handlers = new Map<
@@ -47,7 +58,12 @@ function handler(trailingSlash: TrailingSlash = "ignore") {
   if (!staticHandler) {
     const app = {
       removeBase: (value: string) => value,
-      match: () => undefined,
+      // `/built` stands for a prerendered page that an on-demand catch-all
+      // also matches: only its index.html file gets its headers.
+      match: (request: Request) =>
+        prerendered.has(decodeURI(new URL(request.url).pathname))
+          ? { prerender: true }
+          : undefined,
       manifest: {
         trailingSlash,
         assetsDir: "_astro",
@@ -57,7 +73,7 @@ function handler(trailingSlash: TrailingSlash = "ignore") {
     // `server: "src"` stops the walk up from src/shared.ts at src/, and an
     // absolute `client` resolves to itself.
     const options = { server: "src", client } as Options;
-    staticHandler = createStaticHandler(app, options, undefined);
+    staticHandler = createStaticHandler(app, options, headersMap);
     handlers.set(trailingSlash, staticHandler);
   }
   return staticHandler;
@@ -129,5 +145,37 @@ describe("static files with percent-encoded names", () => {
 
   test("leaves a malformed encoding to the caller", async () => {
     expect(await get("/%E0%A4%A.txt")).toBeUndefined();
+  });
+});
+
+describe("static headers of a prerendered page", () => {
+  test.each([
+    "/zdj%C4%99cie",
+    "/zdj%c4%99cie",
+    "/zdj%C4%99cie/index.html",
+    "/zdj%C4%99cie/ind%65x.html",
+  ])("%s gets its page's headers", async (requestPath) => {
+    const response = await get(requestPath);
+    expect(await response?.text()).toBe("page");
+    expect(response?.headers.get("x-page")).toBe("zdjecie");
+  });
+
+  test.each([
+    "/built/index.html",
+    "/%62uilt/index.html",
+    "/built/ind%65x.html",
+  ])(
+    "%s gets the headers of the page it was written for",
+    async (requestPath) => {
+      const response = await get(requestPath);
+      expect(await response?.text()).toBe("built");
+      expect(response?.headers.get("x-page")).toBe("built");
+    },
+  );
+
+  test("leaves the on-demand path of a page file to the app's headers", async () => {
+    const response = await get("/built");
+    expect(await response?.text()).toBe("built");
+    expect(response?.headers.get("x-page")).toBeNull();
   });
 });

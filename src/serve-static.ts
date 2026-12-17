@@ -248,8 +248,8 @@ export function createStaticHandler(
     const url = new URL(request.url);
     const urlPath = url.pathname;
     // One decoded, normalized path decides everything below: the file looked
-    // up, the dotfile check and the immutable header. `urlPath` stays encoded
-    // and is only echoed into `Location`.
+    // up, its static headers, the dotfile check and the immutable header.
+    // `urlPath` stays encoded and is only echoed into `Location`.
     const fsPath = decodePathname(app.removeBase(urlPath));
     if (fsPath === undefined) return undefined;
 
@@ -267,10 +267,11 @@ export function createStaticHandler(
       // or only an on-demand one such as a catch-all.
       const isHtmlFile =
         !routeData?.prerender &&
-        urlPath.endsWith(".html") &&
+        fsPath.endsWith(".html") &&
         (initialPath?.stat.isFile() ?? false);
       if (routeData?.prerender || isHtmlFile) {
-        const requestRoute = normalizedRoutePath(app.removeBase(urlPath));
+        // `_headers.json` keys are decoded, like the path Astro matched.
+        const requestRoute = normalizedRoutePath(fsPath);
         const matchedRoute = headersMap.find(
           (entry) => normalizedRoutePath(entry.pathname) === requestRoute,
         );

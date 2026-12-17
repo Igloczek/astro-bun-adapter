@@ -1101,6 +1101,7 @@ async function testStandalone() {
     const port = Number(new URL(runner.baseUrl).port);
     assert.notEqual(await rawStatus(port, "/%2e%2e%2fserver/entry.mjs"), 200);
     await assertEncodedStaticNames(port);
+    await assertEncodedPrerenderedHeaders(port);
 
     // trailingSlash "never" drops the slash of a directory, but "//static/"
     // must not become "Location: //static", which browsers read as a host.
@@ -1152,6 +1153,60 @@ async function assertEncodedStaticNames(port: number) {
       /^cache-control:.*immutable/im,
       `${requestPath} must not be marked immutable`,
     );
+  }
+}
+
+/**
+ * Every spelling of a prerendered page's URL, encoded or not, its directory
+ * or its index.html, is the same page with the same static headers.
+ */
+async function assertEncodedPrerenderedHeaders(port: number) {
+  for (const [canonical, body, variants] of [
+    [
+      "/static",
+      /prerendered fixture/,
+      [
+        "/static/index.html",
+        "/st%61tic",
+        "/%73tatic",
+        "/st%61tic/index.html",
+        "/static/ind%65x.html",
+      ],
+    ],
+    [
+      "/zdj%C4%99cie",
+      /prerendered non-ASCII/,
+      [
+        "/zdj%c4%99cie",
+        "/zdj%C4%99cie/index.html",
+        "/zdj%C4%99cie/ind%65x.html",
+      ],
+    ],
+    [
+      "/fallback/built",
+      /prerendered built/,
+      [
+        "/fallback/built/index.html",
+        "/fallback/%62uilt",
+        "/fallback/%62uilt/index.html",
+      ],
+    ],
+  ] as const) {
+    const expected = await rawRequest(port, canonical);
+    assert.equal(expected.status, 200, `${canonical} must be served`);
+    assert.match(expected.body, body);
+    const csp = /^content-security-policy:\s*(.+)$/im.exec(expected.head)?.[1];
+    assert.ok(csp, `${canonical} must get its page's headers`);
+    for (const variant of variants) {
+      const response = await rawRequest(port, variant);
+      assert.equal(response.status, 200, `${variant} must be served`);
+      assert.match(response.body, body);
+      assert.equal(
+        /^content-security-policy:\s*(.+)$/im.exec(response.head)?.[1],
+        csp,
+        `${variant} must get the same headers as ${canonical}`,
+      );
+    }
   }
 }
 
