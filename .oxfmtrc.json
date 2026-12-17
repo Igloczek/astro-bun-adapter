@@ -1,0 +1,12 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 80,
+  "sortPackageJson": false,
+  "ignorePatterns": [
+    "bun.lock",
+    "**/dist/**",
+    "**/node_modules/**",
+    ".agent/oss/**",
+    "docs/FAQ.md"
+  ]
+}

@@ -8,6 +8,8 @@ scripts/verify            # everything CI runs (same as --full)
 scripts/verify --changed  # fast loop: format, lint, typecheck, affected unit tests
 ```
 
+Run `bun run format` to apply Oxfmt, including to Astro fixture files. `bun run check` checks formatting, runs type-aware Oxlint with warnings denied, checks types with TypeScript, runs unit tests and verifies the built package. The full verification also runs the integration fixture.
+
 `--changed` compares against `origin/main`; set `VERIFY_BASE` to use another ref. It only runs unit tests whose imports changed, so run the full `scripts/verify` before pushing.
 
 Keep changes focused and add a regression test for behavior changes. Changes to supported Astro or Bun versions must update the compatibility matrix and README.

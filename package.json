@@ -45,9 +45,9 @@
   ],
   "scripts": {
     "build": "bun run scripts/build.ts",
-    "format": "prettier --write .",
-    "format:check": "prettier --check .",
-    "lint": "oxlint --deny-warnings src test scripts",
+    "format": "oxfmt --write .",
+    "format:check": "oxfmt --check .",
+    "lint": "oxlint --type-aware --deny-warnings src test scripts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test:unit": "bun test --parallel test/unit",
     "test:integration": "bun run scripts/integration.ts",
@@ -62,8 +62,9 @@
   "devDependencies": {
     "@types/bun": "1.4.5",
     "astro": "7.4.14",
+    "oxfmt": "0.83.0",
     "oxlint": "1.98.0",
-    "prettier": "3.10.2",
+    "oxlint-tsgolint": "7.0.2009",
     "typescript": "7.0.2"
   },
   "engines": {
