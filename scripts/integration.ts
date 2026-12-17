@@ -136,7 +136,9 @@ async function testPreview() {
   assert.equal(response.headers.get("x-adapter-preview"), "active");
   const worker = (await (
     await fetch(`http://127.0.0.1:${port}/api/worker`)
-  ).json()) as { worker: string | null };
+  ).json()) as {
+    worker: string | null;
+  };
   assert.equal(worker.worker, null, "preview must not run as a worker");
   process.kill("SIGTERM");
   assert.ok([0, 143].includes(await process.exited));
@@ -957,6 +959,7 @@ async function testStandalone() {
   const built = path.join(site, "dist");
   await symlink("../server/entry.mjs", path.join(built, "client/leak.mjs"));
   await symlink("../server/entry.mjs", path.join(built, "client/leak.svg"));
+  await writeFile(path.join(built, "client/_astro/a b.js"), "export {};\n");
   await testPreview();
   await testWorkers("dist/server/entry.mjs");
   await testSingleProcessShutdown();
@@ -1097,6 +1100,8 @@ async function testStandalone() {
 
     const port = Number(new URL(runner.baseUrl).port);
     assert.notEqual(await rawStatus(port, "/%2e%2e%2fserver/entry.mjs"), 200);
+    await assertEncodedStaticNames(port);
+    await assertEncodedPrerenderedHeaders(port);
 
     // trailingSlash "never" drops the slash of a directory, but "//static/"
     // must not become "Location: //static", which browsers read as a host.
@@ -1108,6 +1113,100 @@ async function testStandalone() {
     );
   } finally {
     await runner.stop();
+  }
+}
+
+/**
+ * Files whose names need percent-encoding are served by their decoded name,
+ * and encoded traversal or dotfile forms never are, nor marked immutable.
+ */
+async function assertEncodedStaticNames(port: number) {
+  for (const [requestPath, body] of [
+    ["/my%20file.txt", "a public file with a space\n"],
+    ["/zdj%C4%99cie.txt", "a public file with a non-ASCII name\n"],
+    ["/_astro/a%20b.js", "export {};\n"],
+  ] as const) {
+    const response = await rawRequest(port, requestPath);
+    assert.equal(response.status, 200, `${requestPath} must be served`);
+    assert.equal(response.body, body);
+  }
+  const asset = await rawRequest(port, "/_astro/a%20b.js");
+  assert.match(asset.head, /^cache-control:.*immutable/im);
+
+  for (const requestPath of [
+    "/%2e%2e/server/entry.mjs",
+    "/.%2e/server/entry.mjs",
+    "/_astro/..%2f..%2fserver/entry.mjs",
+    "/_astro/%2e%2e/%2e%2e/server/entry.mjs",
+    "/..%2fserver/entry.mjs",
+    "/%2f.secret",
+    "/%2Esecret",
+    "/_astro/..%2f.secret",
+    "/_astro/%2e%2e/.secret",
+    "/_astro/..%5c.secret",
+    "/_astro/a%20b.js%00",
+  ]) {
+    const { status, head } = await rawRequest(port, requestPath);
+    assert.notEqual(status, 200, `${requestPath} must not be served`);
+    assert.doesNotMatch(
+      head,
+      /^cache-control:.*immutable/im,
+      `${requestPath} must not be marked immutable`,
+    );
+  }
+}
+
+/**
+ * Every spelling of a prerendered page's URL, encoded or not, its directory
+ * or its index.html, is the same page with the same static headers.
+ */
+async function assertEncodedPrerenderedHeaders(port: number) {
+  for (const [canonical, body, variants] of [
+    [
+      "/static",
+      /prerendered fixture/,
+      [
+        "/static/index.html",
+        "/st%61tic",
+        "/%73tatic",
+        "/st%61tic/index.html",
+        "/static/ind%65x.html",
+      ],
+    ],
+    [
+      "/zdj%C4%99cie",
+      /prerendered non-ASCII/,
+      [
+        "/zdj%c4%99cie",
+        "/zdj%C4%99cie/index.html",
+        "/zdj%C4%99cie/ind%65x.html",
+      ],
+    ],
+    [
+      "/fallback/built",
+      /prerendered built/,
+      [
+        "/fallback/built/index.html",
+        "/fallback/%62uilt",
+        "/fallback/%62uilt/index.html",
+      ],
+    ],
+  ] as const) {
+    const expected = await rawRequest(port, canonical);
+    assert.equal(expected.status, 200, `${canonical} must be served`);
+    assert.match(expected.body, body);
+    const csp = /^content-security-policy:\s*(.+)$/im.exec(expected.head)?.[1];
+    assert.ok(csp, `${canonical} must get its page's headers`);
+    for (const variant of variants) {
+      const response = await rawRequest(port, variant);
+      assert.equal(response.status, 200, `${variant} must be served`);
+      assert.match(response.body, body);
+      assert.equal(
+        /^content-security-policy:\s*(.+)$/im.exec(response.head)?.[1],
+        csp,
+        `${variant} must get the same headers as ${canonical}`,
+      );
+    }
   }
 }
 
@@ -1425,7 +1524,9 @@ try {
   await cp(fixture, site, { recursive: true });
   const { devDependencies } = (await Bun.file(
     path.join(root, "package.json"),
-  ).json()) as { devDependencies: Record<string, string> };
+  ).json()) as {
+    devDependencies: Record<string, string>;
+  };
   const astroVersion = process.env.ASTRO_VERSION ?? devDependencies.astro;
   await writeFile(
     path.join(site, "package.json"),

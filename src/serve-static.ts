@@ -213,6 +213,27 @@ function isDotfilePath(value: string) {
     .some((segment) => segment.startsWith(".") && segment !== ".well-known");
 }
 
+/**
+ * Decodes each segment of a still-encoded path on its own, so `%2F`, `%5C`
+ * and `%00` inside a name can never become a separator or reach the file
+ * system, then normalizes the result. Returns `undefined` for such a path or
+ * a malformed encoding.
+ */
+function decodePathname(value: string) {
+  const segments: string[] = [];
+  for (const segment of value.split("/")) {
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(segment);
+    } catch {
+      return undefined;
+    }
+    if (/[/\\\0]/.test(decoded)) return undefined;
+    segments.push(decoded);
+  }
+  return path.posix.normalize(prependForwardSlash(segments.join("/")));
+}
+
 export function createStaticHandler(
   app: BaseApp,
   options: Options,
@@ -226,19 +247,17 @@ export function createStaticHandler(
 
     const url = new URL(request.url);
     const urlPath = url.pathname;
-    let fsPath = app.removeBase(urlPath);
-    try {
-      fsPath = decodeURI(fsPath);
-    } catch {
-      return undefined;
-    }
-    if (fsPath.includes("\\") || fsPath.includes("\0")) return undefined;
+    // One decoded, normalized path decides everything below: the file looked
+    // up, its static headers, the dotfile check and the immutable header.
+    // `urlPath` stays encoded and is only echoed into `Location`.
+    const fsPath = decodePathname(app.removeBase(urlPath));
+    if (fsPath === undefined) return undefined;
 
     const root = await clientRoot;
     const initialPath = await safePath(root, fsPath);
     const isDirectory = initialPath?.stat.isDirectory() ?? false;
     const hasSlash = urlPath.endsWith("/");
-    let pathname = urlPath;
+    let servedPath = fsPath;
     const headers = new Headers();
 
     if (headersMap?.length) {
@@ -248,10 +267,11 @@ export function createStaticHandler(
       // or only an on-demand one such as a catch-all.
       const isHtmlFile =
         !routeData?.prerender &&
-        urlPath.endsWith(".html") &&
+        fsPath.endsWith(".html") &&
         (initialPath?.stat.isFile() ?? false);
       if (routeData?.prerender || isHtmlFile) {
-        const requestRoute = normalizedRoutePath(app.removeBase(urlPath));
+        // `_headers.json` keys are decoded, like the path Astro matched.
+        const requestRoute = normalizedRoutePath(fsPath);
         const matchedRoute = headersMap.find(
           (entry) => normalizedRoutePath(entry.pathname) === requestRoute,
         );
@@ -271,10 +291,10 @@ export function createStaticHandler(
         ) {
           return redirect(`${urlPath.slice(0, -1)}${url.search}`);
         }
-        if (isDirectory && !hasSlash) pathname = `${urlPath}/index.html`;
+        if (isDirectory && !hasSlash) servedPath = `${fsPath}/index.html`;
         break;
       case "ignore":
-        if (isDirectory && !hasSlash) pathname = `${urlPath}/index.html`;
+        if (isDirectory && !hasSlash) servedPath = `${fsPath}/index.html`;
         break;
       case "always":
         if (
@@ -287,9 +307,7 @@ export function createStaticHandler(
         break;
     }
 
-    const normalizedPathname = path.posix.normalize(
-      prependForwardSlash(app.removeBase(pathname)),
-    );
+    const normalizedPathname = path.posix.normalize(servedPath);
     if (isDotfilePath(normalizedPathname)) return undefined;
     if (normalizedPathname.startsWith(`/${app.manifest.assetsDir}/`)) {
       headers.set("Cache-Control", "public, max-age=31536000, immutable");
