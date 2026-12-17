@@ -24,7 +24,7 @@ describe("native Bun server", () => {
       200,
     );
     await Promise.all([server.stop(), server.stop()]);
-    await expect(server.closed()).resolves.toBeUndefined();
+    expect(await server.closed()).toBeUndefined();
   });
 
   test("waits for an in-flight response during graceful shutdown", async () => {

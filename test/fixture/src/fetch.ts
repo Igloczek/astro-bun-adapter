@@ -17,12 +17,13 @@ if (process.env.FIXTURE_SLOW_INIT) await Bun.sleep(10_000);
 const cleanupLog = process.env.FIXTURE_CLEANUP_LOG;
 if (cleanupLog) {
   const listen = process.env.FIXTURE_CLEANUP_ONCE ? "once" : "on";
-  process[listen]("SIGTERM", async () => {
-    await Bun.sleep(300);
-    appendFileSync(cleanupLog, "cleaned up\n");
-    if (process.env.FIXTURE_CLEANUP_EXIT_CODE) {
-      process.exitCode = Number(process.env.FIXTURE_CLEANUP_EXIT_CODE);
-    }
+  process[listen]("SIGTERM", () => {
+    setTimeout(() => {
+      appendFileSync(cleanupLog, "cleaned up\n");
+      if (process.env.FIXTURE_CLEANUP_EXIT_CODE) {
+        process.exitCode = Number(process.env.FIXTURE_CLEANUP_EXIT_CODE);
+      }
+    }, 300);
   });
   // Slow initialization after the cleanup handler is registered: a signal
   // in this gap must still stop the server, which must not start afterwards.

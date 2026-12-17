@@ -34,8 +34,13 @@ if (process.env.ADAPTER_MODE === "middleware") {
 console.log(JSON.stringify({ port }));
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
-  process.once(signal, async () => {
-    await stop();
-    process.exit(0);
+  process.once(signal, () => {
+    void stop().then(
+      () => process.exit(0),
+      (error) => {
+        console.error(error);
+        process.exit(1);
+      },
+    );
   });
 }

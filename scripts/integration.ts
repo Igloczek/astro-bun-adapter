@@ -148,7 +148,10 @@ const appLog = path.join(temporary, "app-modules.log");
 const cleanupLog = path.join(temporary, "cleanup.log");
 
 /** Fails instead of hanging when a process doesn't exit. */
-async function exitCode(process: { exited: Promise<number> }, ms = 10_000) {
+async function waitForExitCode(
+  process: { exited: Promise<number> },
+  ms = 10_000,
+) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(
@@ -260,7 +263,11 @@ async function testWorkers(script: string, signal: NodeJS.Signals = "SIGTERM") {
       attempt += 1;
       await Bun.sleep(25);
     }
-    assert.deepEqual([...seen].sort(), expected, "workers did not all serve");
+    assert.deepEqual(
+      [...seen].toSorted(),
+      expected,
+      "workers did not all serve",
+    );
     await assertAppLoadsOnlyInWorkers(supervisor.pid);
 
     // Headers arrive with the first chunk, once the handler is running.
@@ -295,7 +302,7 @@ async function testSingleProcessShutdown() {
     assert.equal(response.status, 200);
     server.kill("SIGTERM");
     assert.equal(await response.text(), "started finished");
-    assert.equal(await exitCode(server), 0);
+    assert.equal(await waitForExitCode(server), 0);
   } finally {
     server.kill("SIGKILL");
     await server.exited;
@@ -313,7 +320,7 @@ async function testSingleProcessShutdown() {
     const response = await fetch(slow);
     server.kill("SIGTERM");
     await response.text().catch(() => undefined);
-    assert.equal(await exitCode(server), 1);
+    assert.equal(await waitForExitCode(server), 1);
     assert.match(await readStderr(server), /did not stop within 0\.1s/);
   } finally {
     server.kill("SIGKILL");
@@ -394,7 +401,7 @@ async function testSupervisorShutdownTimeout() {
     const response = await fetch(`http://127.0.0.1:${port}/api/slow`);
     supervisor.kill("SIGTERM");
     await response.text().catch(() => undefined);
-    await exitCode(supervisor);
+    await waitForExitCode(supervisor);
     assert.match(
       await readStderr(supervisor),
       /Workers did not stop within 0\.1s/,
@@ -427,7 +434,7 @@ async function testAppCleanupOnShutdown() {
     try {
       await waitFor(`http://127.0.0.1:${port}/api/worker`);
       server.kill("SIGTERM");
-      assert.equal(await exitCode(server), code, label);
+      assert.equal(await waitForExitCode(server), code, label);
       assert.match(
         await readFile(cleanupLog, "utf8"),
         /cleaned up/,
@@ -485,7 +492,7 @@ async function testSignalDuringStartup() {
       assert.equal(await countLines(cleanupLog, "registered"), expected, label);
       const served = watchServed(`http://127.0.0.1:${port}/api/worker`, server);
       server.kill("SIGTERM");
-      assert.equal(await exitCode(server), 0, label);
+      assert.equal(await waitForExitCode(server), 0, label);
       assert.equal(
         await served,
         false,
@@ -528,7 +535,7 @@ async function testSignalDuringStartup() {
       );
       server.kill(signal);
       // The fixture's initialization takes 10 s.
-      assert.equal(await exitCode(server, 5_000), code, signal);
+      assert.equal(await waitForExitCode(server, 5_000), code, signal);
     } finally {
       server.kill("SIGKILL");
       await server.exited;
@@ -641,7 +648,7 @@ process.on("SIGINT", shutdown);
     const response = await fetch(`${baseUrl}/api/slow`);
     server.kill("SIGINT");
     assert.equal(await response.text(), "started finished");
-    assert.equal(await exitCode(server), 0);
+    assert.equal(await waitForExitCode(server), 0);
   } finally {
     server.kill("SIGKILL");
     await server.exited;
@@ -1041,12 +1048,12 @@ async function testStandalone() {
     assert.match(await response.text(), /^0123456789/);
 
     response = await fetch(`${runner.baseUrl}/range.txt`, {
-      headers: { "if-none-match": etag! },
+      headers: { "if-none-match": etag },
     });
     assert.equal(response.status, 304);
 
     response = await fetch(`${runner.baseUrl}/range.txt`, {
-      headers: { "if-none-match": etag!.replace(/^W\//, "") },
+      headers: { "if-none-match": etag.replace(/^W\//, "") },
     });
     assert.equal(response.status, 304);
 
