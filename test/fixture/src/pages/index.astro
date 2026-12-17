@@ -2,9 +2,9 @@
 import { Image } from "astro:assets";
 import pixel from "../assets/pixel.png";
 
-const address = Astro.clientAddress
-const message = (Astro.locals as { message?: string }).message ?? "standalone"
-const origin = Astro.url.origin
+const address = Astro.clientAddress;
+const message = (Astro.locals as { message?: string }).message ?? "standalone";
+const origin = Astro.url.origin;
 ---
 
 <!doctype html>
@@ -14,11 +14,7 @@ const origin = Astro.url.origin
     <title>Bun adapter fixture</title>
   </head>
   <body>
-    <main
-      data-address={address}
-      data-message={message}
-      data-origin={origin}
-    >
+    <main data-address={address} data-message={message} data-origin={origin}>
       adapter fixture
       <Image src={pixel} alt="fixture pixel" />
     </main>
