@@ -1,12 +1,12 @@
 ---
 // Rendered by the server island endpoint, never inline in the page.
 interface Props {
-  name: string
-  tags: string[]
+  name: string;
+  tags: string[];
 }
 
-const { name, tags } = Astro.props
-const address = Astro.clientAddress
+const { name, tags } = Astro.props;
+const address = Astro.clientAddress;
 ---
 
 <p data-island="greeting" data-address={address}>
