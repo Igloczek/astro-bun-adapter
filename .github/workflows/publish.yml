@@ -23,7 +23,7 @@ jobs:
       - name: Set up Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: 1.4.5
+          bun-version: 1.5.0
 
       # Only stable versions are released, always to npm `latest`. A tag that
       # is not a plain vX.Y.Z matching package.json fails before anything else.
