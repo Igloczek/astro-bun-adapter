@@ -40,7 +40,7 @@ Changes here need the playbook's council: adapter options and their defaults; th
 
 ## Build, test, architecture
 
-- Use `bun run format` (Oxfmt) and `bun run lint` (type-aware Oxlint via `oxlint-tsgolint`). Keep `tsc` for full typechecking and the build, which emits inferred declarations and declaration maps.
+- Use `bun run format` (Oxfmt) and `bun run lint` (type-aware Oxlint via `oxlint-tsgolint`). Use `bun run typecheck` for full typechecking. Keep `tsc` for the build, which emits inferred declarations and declaration maps.
 - Commands and requirements: [CONTRIBUTING.md](CONTRIBUTING.md). `scripts/verify` is the one entrypoint and CI runs it: `--changed` while iterating, the full run before every push. `--changed` follows imports, so it misses tests that read files from disk (`bun.lock`, `package.json`, fixtures): use the full run for dependency, packaging or fixture changes.
 - `scripts/guard [BASE]` is the regression guard before a release: unit tests with coverage of every `src/` line changed since `BASE`, then the packed fixture.
 - `src/` is the adapter: `index.ts` (integration), `serve-app.ts` and `serve-static.ts` (request handling), `standalone.ts`, `server.ts`, `supervisor.ts`, `worker.ts`, `preview.ts`.
