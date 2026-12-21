@@ -51,7 +51,7 @@ Changes here need the playbook's council: adapter options and their defaults; th
 
 ## Project rules
 
-- **README comparison table:** one table, no notes. Every cell about another adapter comes from actually installing and running it, not its peer range or README, in wording fair to other maintainers. When a gap closes here, update this adapter's column in the same change.
+- **README comparison table:** one table, no notes. Every cell about another adapter, and any other public claim about one, comes from actually installing and running it, not its peer range or README, in wording fair to other maintainers. When a gap closes here, update this adapter's column in the same change.
 - **Never publish a security vulnerability found in another adapter.** Report it privately to its maintainers.
 - Triage facts for this project (docs, labels, what to ask for, how to reproduce): [`.github/triage.md`](.github/triage.md).
 - Project memory: `.agent/knowledge/` and `.agent/decisions/` (the playbook's memory topic). `.agent/oss/` is the playbook, not memory.
