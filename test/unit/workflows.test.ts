@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
 
 // Read from disk, so `scripts/verify --changed` does not rerun this test when
 // only a workflow changes. The full run does.
@@ -19,7 +20,9 @@ type Workflow = {
   >;
 };
 
-const directory = new URL("../../.github/workflows/", import.meta.url).pathname;
+const directory = fileURLToPath(
+  new URL("../../.github/workflows/", import.meta.url),
+);
 const workflows = await Promise.all(
   [...new Bun.Glob("*.{yml,yaml}").scanSync(directory)]
     .toSorted()
@@ -49,17 +52,30 @@ test("the known workflows are checked", () => {
   );
 });
 
+// Branch protection on `main` requires every job of these workflows.
+const requiredWorkflows = ["ci.yml", "codeql.yml"];
+
 for (const { name, workflow } of workflows) {
   const { push, pull_request: pullRequest } = workflow.on;
 
-  if (push?.branches) {
-    test(`${name} skips branch pushes that touch no code`, () => {
-      expect(push["paths-ignore"]?.toSorted()).toEqual(nonCodePaths.toSorted());
+  if (requiredWorkflows.includes(name)) {
+    test(`${name} runs on pushes to main and on pull requests`, () => {
+      expect(push?.branches).toEqual(["main"]);
+      expect(workflow.on).toHaveProperty("pull_request");
     });
   }
 
-  // Branch protection requires these jobs: a pull request whose workflow a
-  // path filter skipped would wait for its checks forever.
+  // A push trigger without a tag filter also runs on branches.
+  if (push !== undefined && !push?.tags) {
+    test(`${name} skips branch pushes that touch no code`, () => {
+      expect(push?.["paths-ignore"]?.toSorted()).toEqual(
+        nonCodePaths.toSorted(),
+      );
+    });
+  }
+
+  // A pull request whose required workflow a path filter skipped would wait
+  // for its checks forever.
   test(`${name} has no path filter on pull requests`, () => {
     expect(Object.keys(pullRequest ?? {})).not.toContain("paths-ignore");
     expect(Object.keys(pullRequest ?? {})).not.toContain("paths");
