@@ -1109,6 +1109,8 @@ async function testStandalone() {
     assert.notEqual(await rawStatus(port, "/%2e%2e%2fserver/entry.mjs"), 200);
     await assertEncodedStaticNames(port);
     await assertEncodedPrerenderedHeaders(port);
+    await assertErrorPageHeaders(runner.baseUrl);
+    await assertAssetCacheHeaders(runner.baseUrl, pixelHref);
 
     // trailingSlash "never" drops the slash of a directory, but "//static/"
     // must not become "Location: //static", which browsers read as a host.
@@ -1163,6 +1165,28 @@ async function assertEncodedStaticNames(port: number) {
   }
 }
 
+/** Every answer about a hashed asset is immutable, except an error. */
+async function assertAssetCacheHeaders(baseUrl: string, href: string) {
+  const etag = (
+    await fetch(`${baseUrl}${href}`, { method: "HEAD" })
+  ).headers.get("etag");
+  assert.ok(etag);
+  for (const [init, status, expected] of [
+    [{ method: "HEAD" }, 200, "public, max-age=31536000, immutable"],
+    [
+      { headers: { "if-none-match": etag } },
+      304,
+      "public, max-age=31536000, immutable",
+    ],
+    [{ headers: { range: "bytes=999999-" } }, 416, null],
+  ] as const) {
+    const response = await fetch(`${baseUrl}${href}`, init);
+    await response.arrayBuffer();
+    assert.equal(response.status, status);
+    assert.equal(response.headers.get("cache-control"), expected, `${status}`);
+  }
+}
+
 /**
  * Every spelling of a prerendered page's URL, encoded or not, its directory
  * or its index.html, is the same page with the same static headers.
@@ -1214,6 +1238,57 @@ async function assertEncodedPrerenderedHeaders(port: number) {
         `${variant} must get the same headers as ${canonical}`,
       );
     }
+  }
+}
+
+/**
+ * With `staticHeaders`, a prerendered error page's CSP is only in
+ * `_headers.json`: it must reach the paths the page is served for.
+ */
+async function assertErrorPageHeaders(baseUrl: string) {
+  for (const [requestPath, status, body, source] of [
+    ["/no/such/page", 404, /not found page/, "https://not-found.example.com"],
+    [
+      "/data/unknown.json",
+      404,
+      /not found page/,
+      "https://not-found.example.com",
+    ],
+    ["/missing", 404, /not found page/, "https://not-found.example.com"],
+    ["/boom", 500, /server error page/, "https://server-error.example.com"],
+  ] as const) {
+    const response = await fetch(`${baseUrl}${requestPath}`);
+    assert.equal(response.status, status, requestPath);
+    assert.match(await response.text(), body, requestPath);
+    const csp = response.headers.get("content-security-policy") ?? "";
+    assert.ok(
+      csp.includes(source),
+      `${requestPath} must get the CSP of the prerendered ${status} page, got "${csp}"`,
+    );
+  }
+
+  const response = await fetch(`${baseUrl}/fallback/other`);
+  assert.equal(response.status, 200);
+  await response.arrayBuffer();
+  assert.doesNotMatch(
+    response.headers.get("content-security-policy") ?? "",
+    /not-found\.example\.com/,
+    "an on-demand page must not get the error page's CSP",
+  );
+}
+
+async function testErrorPageDirectories() {
+  for (const status of [404, 500]) {
+    assert.ok(
+      existsSync(path.join(site, `dist/client/${status}/index.html`)),
+      `the build must write ${status}/index.html`,
+    );
+  }
+  const runner = await startRunner("standalone", "dist/server/entry.mjs");
+  try {
+    await assertErrorPageHeaders(runner.baseUrl);
+  } finally {
+    await runner.stop();
   }
 }
 
@@ -1601,6 +1676,19 @@ try {
     FIXTURE_IMAGE_ENTRYPOINT: "astro/assets/endpoint/node",
   });
   await testNodeImageEndpoint();
+
+  for (const status of [404, 500]) {
+    await mkdir(path.join(site, `src/pages/${status}`));
+    await rename(
+      path.join(site, `src/pages/${status}.astro`),
+      path.join(site, `src/pages/${status}/index.astro`),
+    );
+  }
+  await run(["bunx", "astro", "build"], site, {
+    ADAPTER_MODE: "standalone",
+    FIXTURE_BUILD_FORMAT: "preserve",
+  });
+  await testErrorPageDirectories();
 
   if (Bun.semver.order(await installedAstroVersion(), "7.5.0") < 0) {
     console.log(

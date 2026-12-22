@@ -1,0 +1,13 @@
+---
+export const prerender = true;
+Astro.csp?.insertScriptResource("https://server-error.example.com");
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>500</title>
+  </head>
+  <body>prerendered server error page</body>
+</html>

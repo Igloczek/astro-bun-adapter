@@ -58,7 +58,14 @@ export default defineConfig({
     staticHeaders: true,
     trustedProxies: ["127.0.0.1", "::1"],
   }),
-  build: { format: "directory" },
+  // "preserve" writes src/pages/404/index.astro to 404/index.html; the other
+  // formats always write 404.html.
+  build: {
+    format:
+      process.env.FIXTURE_BUILD_FORMAT === "preserve"
+        ? "preserve"
+        : "directory",
+  },
   // Astro 7.5+ only: older releases have no serverIslands option.
   ...(process.env.FIXTURE_ISLAND_PREFIX
     ? { serverIslands: { routePrefix: process.env.FIXTURE_ISLAND_PREFIX } }

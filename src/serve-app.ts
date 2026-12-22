@@ -4,7 +4,13 @@ import path from "node:path";
 import { BaseApp } from "astro/app";
 
 import { resolveClientDir } from "./shared.js";
-import type { BunRequestContext, Options, RequestHandler } from "./types.js";
+import { staticHeadersFor } from "./serve-static.js";
+import type {
+  BunAppHeadersJson,
+  BunRequestContext,
+  Options,
+  RequestHandler,
+} from "./types.js";
 
 const FORWARDED_PROTOCOLS = new Set(["http", "https"]);
 const PRERENDERED_ROUTE_TYPES = new Set(["page", "endpoint"]);
@@ -113,13 +119,18 @@ export function applyTrustedHost(
 async function readErrorPageFromDisk(
   client: string,
   status: 404 | 500,
+  headersMap: BunAppHeadersJson | undefined,
 ): Promise<Response | undefined> {
   for (const filePath of [`${status}.html`, `${status}/index.html`]) {
     const file = Bun.file(path.join(client, filePath));
     if (await file.exists()) {
-      return new Response(file, {
-        headers: { "Content-Type": "text/html; charset=utf-8" },
+      const headers = new Headers({
+        "Content-Type": "text/html; charset=utf-8",
       });
+      for (const header of staticHeadersFor(headersMap, `/${status}`)) {
+        headers.set(header.key, header.value);
+      }
+      return new Response(file, { headers });
     }
   }
 }
@@ -137,6 +148,7 @@ export function defaultServerPort(port: number) {
 export function createAppHandler(
   app: BaseApp,
   options: Options,
+  headersMap?: BunAppHeadersJson,
 ): RequestHandler {
   const client = resolveClientDir(options);
   const fallbackServerPort = defaultServerPort(options.port);
@@ -148,7 +160,7 @@ export function createAppHandler(
       pathname.endsWith("/404/index.html")
     ) {
       return (
-        (await readErrorPageFromDisk(client, 404)) ??
+        (await readErrorPageFromDisk(client, 404, headersMap)) ??
         new Response(null, { status: 404 })
       );
     }
@@ -157,7 +169,7 @@ export function createAppHandler(
       pathname.endsWith("/500/index.html")
     ) {
       return (
-        (await readErrorPageFromDisk(client, 500)) ??
+        (await readErrorPageFromDisk(client, 500, headersMap)) ??
         new Response(null, { status: 404 })
       );
     }
