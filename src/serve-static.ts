@@ -270,7 +270,7 @@ export function createStaticHandler(
     const initialPath = await safePath(root, fsPath);
     const isDirectory = initialPath?.stat.isDirectory() ?? false;
     const hasSlash = urlPath.endsWith("/");
-    let servedPath = fsPath;
+    let servesPage = false;
     const headers = new Headers();
 
     if (headersMap?.length) {
@@ -300,10 +300,10 @@ export function createStaticHandler(
         ) {
           return redirect(`${urlPath.slice(0, -1)}${url.search}`);
         }
-        if (isDirectory && !hasSlash) servedPath = `${fsPath}/index.html`;
+        servesPage = hasSlash ? urlPath === "/" : isDirectory;
         break;
       case "ignore":
-        if (isDirectory && !hasSlash) servedPath = `${fsPath}/index.html`;
+        servesPage = hasSlash || isDirectory;
         break;
       case "always":
         if (
@@ -313,33 +313,36 @@ export function createStaticHandler(
         ) {
           return redirect(`${urlPath}/${url.search}`);
         }
+        servesPage = hasSlash;
         break;
     }
+    // The app redirects or refuses a slash path with repeated slashes.
+    if (hasSlash && urlPath.includes("//")) servesPage = false;
 
-    const normalizedPathname = path.posix.normalize(servedPath);
-    if (isDotfilePath(normalizedPathname)) return undefined;
-    if (normalizedPathname.startsWith(`/${app.manifest.assetsDir}/`)) {
+    if (isDotfilePath(fsPath)) return undefined;
+    if (fsPath.startsWith(`/${app.manifest.assetsDir}/`)) {
       headers.set("Cache-Control", "public, max-age=31536000, immutable");
     }
 
-    let response = await fileResponse(
-      root,
-      normalizedPathname,
-      headers,
-      request,
-    );
+    const pagePath = fsPath.replace(/\/$/, "");
+    const candidates = servesPage
+      ? [`${pagePath}/index.html`, fsPath]
+      : [fsPath];
+    // These formats write `/about` to `about.html`, even next to an `about/`
+    // directory that holds its child pages.
     if (
-      !response &&
       (app.manifest.buildFormat === "file" ||
-        app.manifest.buildFormat === "preserve")
+        app.manifest.buildFormat === "preserve") &&
+      pagePath &&
+      (servesPage || !hasSlash)
     ) {
-      response = await fileResponse(
-        root,
-        `${normalizedPathname}.html`,
-        headers,
-        request,
-      );
+      candidates.push(`${pagePath}.html`);
     }
-    return response;
+
+    for (const candidate of candidates) {
+      const response = await fileResponse(root, candidate, headers, request);
+      if (response) return response;
+    }
+    return undefined;
   };
 }

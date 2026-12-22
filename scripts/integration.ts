@@ -106,9 +106,12 @@ async function waitFor(url: string) {
   throw lastError ?? new Error(`Timed out waiting for ${url}`);
 }
 
-async function testPreview() {
-  const port = await reservePort();
-  const process = Bun.spawn(
+function startPreview(
+  port: number,
+  cwd: string,
+  environment: Record<string, string>,
+) {
+  return Bun.spawn(
     [
       "bunx",
       "--bun",
@@ -120,18 +123,23 @@ async function testPreview() {
       String(port),
     ],
     {
-      cwd: site,
+      cwd,
       // Astro detaches preview when it detects an AI agent; stay attached so
       // the kill below stops the server instead of leaking it.
       env: {
         ...Bun.env,
-        ADAPTER_MODE: "standalone",
         ASTRO_PREVIEW_BACKGROUND: "1",
+        ...environment,
       },
       stdout: "inherit",
       stderr: "inherit",
     },
   );
+}
+
+async function testPreview() {
+  const port = await reservePort();
+  const process = startPreview(port, site, { ADAPTER_MODE: "standalone" });
   const response = await waitFor(`http://127.0.0.1:${port}/`);
   assert.equal(response.headers.get("x-adapter-preview"), "active");
   const worker = (await (
@@ -1311,6 +1319,18 @@ async function filesContaining(directory: string, needle: string) {
     .filter((file) => readFileSync(file, "utf8").includes(needle));
 }
 
+/** A node_modules directory of links to the fixture's installed packages. */
+async function linkModules(modules: string) {
+  await mkdir(modules, { recursive: true });
+  for (const entry of await readdir(path.join(site, "node_modules"))) {
+    if (entry.startsWith(".")) continue;
+    await symlink(
+      path.join(site, "node_modules", entry),
+      path.join(modules, entry),
+    );
+  }
+}
+
 // Astro 7.5's portable build output: build in one directory, run `dist/` from
 // another with its own node_modules next to it, as a CI artifact or a Docker
 // stage copy does. Nothing may still point at the build directory.
@@ -1323,14 +1343,7 @@ async function testPortableOutput() {
   }
   const deployed = path.join(temporary, "deployed");
   const modules = path.join(deployed, "node_modules");
-  await mkdir(modules, { recursive: true });
-  for (const entry of await readdir(path.join(site, "node_modules"))) {
-    if (entry.startsWith(".")) continue;
-    await symlink(
-      path.join(site, "node_modules", entry),
-      path.join(modules, entry),
-    );
-  }
+  await linkModules(modules);
   await rename(path.join(site, "relocated-dist"), path.join(deployed, "dist"));
 
   // Astro keeps source paths as metadata (`$$file`); what the server reads
@@ -1549,6 +1562,122 @@ async function testImageNapiAndCollectionStorage() {
   }
 }
 
+/**
+ * Builds a copy of test/fixture-pages in its own directory, so that builds
+ * can run side by side.
+ */
+async function buildPages(name: string, environment: Record<string, string>) {
+  const directory = path.join(temporary, name);
+  await cp(path.join(root, "test/fixture-pages"), directory, {
+    recursive: true,
+  });
+  await writeFile(
+    path.join(directory, "package.json"),
+    JSON.stringify({ private: true, type: "module" }),
+  );
+  await linkModules(path.join(directory, "node_modules"));
+  await run(
+    ["bun", path.join(site, "node_modules/astro/bin/astro.mjs"), "build"],
+    directory,
+    environment,
+  );
+  return directory;
+}
+
+/**
+ * Prerendered pages answer at every spelling `trailingSlash` allows, the home
+ * page included, whatever file `build.format` writes them to.
+ */
+async function assertPrerenderedPages(
+  baseUrl: string,
+  trailingSlash: "ignore" | "always" | "never",
+  base = "",
+) {
+  const label = `trailingSlash ${trailingSlash}, base "${base}"`;
+  for (const [route, body] of [
+    ["", /prerendered home page/],
+    ["/nested", /prerendered nested page/],
+    ["/about", /prerendered about page/],
+    ["/about/team", /prerendered team page/],
+    ["/area/built", /prerendered built page/],
+    ["/area", /on-demand area page/],
+  ] as const) {
+    const plain = `${base}${route}`;
+    const spellings = {
+      ignore: [plain, `${plain}/`],
+      always: [`${plain}/`],
+      never: [plain || "/"],
+    }[trailingSlash];
+    for (const spelling of spellings) {
+      const url = `${baseUrl}${spelling}`;
+      let response = await fetch(url, { redirect: "manual" });
+      assert.equal(response.status, 200, `${spelling} with ${label}`);
+      assert.match(await response.text(), body, `${spelling} with ${label}`);
+      assert.ok(
+        response.headers.get("content-security-policy"),
+        `${spelling} must get its CSP with ${label}`,
+      );
+      response = await fetch(url, { method: "HEAD", redirect: "manual" });
+      assert.equal(response.status, 200, `HEAD ${spelling} with ${label}`);
+    }
+  }
+}
+
+async function testPrerenderedPages() {
+  const variants = (["ignore", "always", "never"] as const).flatMap(
+    (trailingSlash) =>
+      [
+        { format: "directory", base: "" },
+        { format: "directory", base: "/docs" },
+        { format: "file", base: "" },
+        { format: "preserve", base: "" },
+      ].map((variant) => ({ ...variant, trailingSlash })),
+  );
+  const failures: unknown[] = [];
+  const testNext = async () => {
+    for (let variant = variants.shift(); variant; variant = variants.shift()) {
+      const { trailingSlash, format, base } = variant;
+      const name = `pages-${trailingSlash}-${format}${base.replace("/", "-")}`;
+      try {
+        const directory = await buildPages(name, {
+          FIXTURE_TRAILING_SLASH: trailingSlash,
+          FIXTURE_BUILD_FORMAT: format,
+          FIXTURE_BASE: base,
+        });
+        const runner = await startRunner(
+          "standalone",
+          "dist/server/entry.mjs",
+          directory,
+        );
+        try {
+          await assertPrerenderedPages(runner.baseUrl, trailingSlash, base);
+        } finally {
+          await runner.stop();
+        }
+      } catch (error) {
+        console.error(`${name}: ${(error as Error).message}`);
+        failures.push(error);
+      }
+    }
+  };
+  await Promise.all([testNext(), testNext(), testNext(), testNext()]);
+  assert.equal(failures.length, 0, "prerendered pages were not served");
+
+  const port = await reservePort();
+  const preview = startPreview(
+    port,
+    path.join(temporary, "pages-ignore-directory"),
+    { FIXTURE_TRAILING_SLASH: "ignore", FIXTURE_BUILD_FORMAT: "directory" },
+  );
+  try {
+    await waitFor(`http://127.0.0.1:${port}/area`);
+    await assertPrerenderedPages(`http://127.0.0.1:${port}`, "ignore");
+  } finally {
+    preview.kill("SIGTERM");
+    await preview.exited;
+  }
+}
+
 async function testMiddleware() {
   const runner = await startRunner("middleware", "dist/server/entry.mjs");
   try {
@@ -1627,6 +1756,8 @@ try {
     ),
   );
   await run(["bun", "install"], site);
+
+  await testPrerenderedPages();
 
   await run(["bunx", "astro", "build"], site, { ADAPTER_MODE: "standalone" });
   const headers = JSON.parse(

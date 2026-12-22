@@ -6,6 +6,8 @@ All notable changes are documented here. This project follows Semantic Versionin
 
 ### Fixed
 
+- **Prerendered pages load at URLs that end in `/`, the home page included.** With `output: "server"`, the standalone server and `astro preview` answered `404` for a prerendered home page in every `trailingSlash` mode, and for any other prerendered page requested with a trailing slash, such as `/about/`. With `trailingSlash: "always"`, that was every prerendered page.
+- **Prerendered pages with child pages load in the `file` and `preserve` build formats.** `/about` answered `404` when the build wrote both `about.html` and an `about/` directory.
 - **Prerendered 404 and 500 pages keep their Content Security Policy (CSP) when they answer for another path.** With `staticHeaders: true`, the standalone server sent the CSP of a prerendered `404` or `500` page only when that page was requested directly. An unknown URL, or a route that throws, got the page without it. `@astrojs/node` 11.2.2 fixes the same bug.
 - **A failed range request for a built asset is no longer marked as cacheable for a year.** A `416 Range Not Satisfiable` response for a file under `_astro/` carried the asset's `immutable` `Cache-Control` header.
 
