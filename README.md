@@ -150,7 +150,7 @@ Use the address the proxy connects from. For a Docker proxy, find it with `docke
 | `bodySizeLimit`                | Bun default | Maximum request body bytes                               |
 | `idleTimeout`                  | `10`        | Seconds before an idle connection closes                 |
 | `trustedProxies`               | `[]`        | Proxy IPs trusted for `X-Forwarded-For` client addresses |
-| `staticHeaders`                | `false`     | Serve Astro-generated CSP headers for prerendered files  |
+| `staticHeaders`                | `false`     | Serve prerendered pages' CSP headers (standalone server) |
 | `experimentalDisableStreaming` | `false`     | Disable Astro HTML streaming                             |
 
 The `ASTRO_BUN_SHUTDOWN_TIMEOUT` environment variable overrides `shutdownTimeout` at runtime.

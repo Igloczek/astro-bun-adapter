@@ -169,6 +169,7 @@ async function fileResponse(
 
   if (parsedRange?.kind === "unsatisfiable") {
     headers.delete("Content-Length");
+    headers.delete("Cache-Control");
     headers.set("Content-Range", `bytes */${size}`);
     return new Response(null, { status: 416, headers });
   }
@@ -194,6 +195,18 @@ async function fileResponse(
       ? file.stream()
       : file;
   return new Response(request.method === "HEAD" ? null : body, { headers });
+}
+
+/** The headers `_headers.json` holds for a page, by its route or output file. */
+export function staticHeadersFor(
+  headersMap: BunAppHeadersJson | undefined,
+  pathname: string,
+) {
+  const route = normalizedRoutePath(pathname);
+  return (
+    headersMap?.find((entry) => normalizedRoutePath(entry.pathname) === route)
+      ?.headers ?? []
+  );
 }
 
 function normalizedRoutePath(value: string) {
@@ -271,11 +284,7 @@ export function createStaticHandler(
         (initialPath?.stat.isFile() ?? false);
       if (routeData?.prerender || isHtmlFile) {
         // `_headers.json` keys are decoded, like the path Astro matched.
-        const requestRoute = normalizedRoutePath(fsPath);
-        const matchedRoute = headersMap.find(
-          (entry) => normalizedRoutePath(entry.pathname) === requestRoute,
-        );
-        for (const header of matchedRoute?.headers ?? []) {
+        for (const header of staticHeadersFor(headersMap, fsPath)) {
           headers.set(header.key, header.value);
         }
       }

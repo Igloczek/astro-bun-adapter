@@ -1,4 +1,4 @@
-# Astro 7.5.0 and 7.5.1: what matters for this adapter
+# Astro 7.5: what matters for this adapter
 
 Reviewed 2026-12-12 when the floor went to 7.4.14 (#80), and again for every feature in the Astro 7.5 blog post. Nothing in 7.5.0 or 7.5.1 breaks the adapter; the packed fixture passes on 7.5.1.
 
@@ -11,3 +11,12 @@ Reviewed 2026-12-12 when the floor went to 7.4.14 (#80), and again for every fea
 - `@astrojs/node` 11.2.0 declares `astro: ^7.5.0`. This adapter keeps its own floor at the oldest release without a published advisory (`decisions/2026-10-25-raise-floors-for-vulnerabilities.md`) and gates 7.5-only behaviour in the fixture instead of raising the floor.
 - 7.5.0 also fixes `security.allowedDomains` entries with a `port` rejecting requests whose `X-Forwarded-Proto` differs, and custom `500.astro` pages being streamed for thrown errors; both are upstream-only.
 - 7.5.1 has only CLI (`--background --root`) and `astro add` fixes.
+
+## Astro 7.5.3 and `@astrojs/node` 11.2.2
+
+Reviewed 2026-12-22. The packed fixture passes on Astro 7.5.3 with no adapter change needed for Astro itself. Two `@astrojs/node` 11.2.2 fixes pointed at bugs here too, both reproduced before the fix:
+
+- withastro/astro#18944: with `staticHeaders`, a prerendered 404 or 500 page served as the error response for another path had no CSP at all, because the build moves it from the HTML to `_headers.json` and the error-page reader never got that map. Astro strips it on 7.4.14 as well, so this is not specific to 7.5. The standalone server now passes the map to the app handler, as upstream does.
+- withastro/astro#18962: upstream lost `immutable` on `HEAD` and `304`; this adapter kept it (now tested). The reverse half applied here: a `416` for a file under `_astro/` carried `immutable`, and no longer does.
+- **Middleware mode** gets no static headers, also as upstream: `createMiddleware` does not pass the map. Checked on a real build: the handler serves the prerendered error page there without its CSP. Passing it would diverge from `@astrojs/node`, which is the maintainer's call, so the README says the option is for the standalone server.
+- Fixture facts: only `build.format: "preserve"` with `src/pages/404/index.astro` writes `404/index.html`; `directory` and `file` always write `404.html`. Astro replaces an empty 404 from a page with the error page, but not one from an API endpoint.

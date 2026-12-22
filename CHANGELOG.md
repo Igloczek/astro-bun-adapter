@@ -2,6 +2,13 @@
 
 All notable changes are documented here. This project follows Semantic Versioning.
 
+## Unreleased
+
+### Fixed
+
+- **Prerendered 404 and 500 pages keep their Content Security Policy (CSP) when they answer for another path.** With `staticHeaders: true`, the standalone server sent the CSP of a prerendered `404` or `500` page only when that page was requested directly. An unknown URL, or a route that throws, got the page without it. `@astrojs/node` 11.2.2 fixes the same bug.
+- **A failed range request for a built asset is no longer marked as cacheable for a year.** A `416 Range Not Satisfiable` response for a file under `_astro/` carried the asset's `immutable` `Cache-Control` header.
+
 ## 1.5.1 - 2026-12-17
 
 ### Fixed

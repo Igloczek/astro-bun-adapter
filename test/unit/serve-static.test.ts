@@ -7,6 +7,7 @@ import type { BaseApp } from "astro/app";
 
 import { createAppHandler } from "../../src/serve-app.ts";
 import { createStaticHandler } from "../../src/serve-static.ts";
+import { createStandaloneHandler } from "../../src/standalone.ts";
 import type { Options } from "../../src/types.ts";
 
 let client: string;
@@ -181,25 +182,116 @@ describe("static headers of a prerendered page", () => {
   });
 });
 
-test("reads a prerendered error page for a Request input", async () => {
-  await writeFile(path.join(client, "404.html"), "custom error");
-  const app = {
-    getAllowedDomains: () => [],
-    match: () => undefined,
-    adapterLogger: console,
-    render: (
-      _request: Request,
-      options: { prerenderedErrorPageFetch: typeof fetch },
-    ) =>
-      options.prerenderedErrorPageFetch(
-        new Request("http://localhost/404.html"),
-      ),
-  } as unknown as BaseApp;
-  const handle = createAppHandler(app, {
-    server: "src",
-    client,
-    trustedProxies: new Array<string>(),
-  } as Options);
-  const response = await handle(new Request("http://localhost/missing"));
-  expect(await response.text()).toBe("custom error");
+describe("immutable Cache-Control of assets", () => {
+  const immutable = "public, max-age=31536000, immutable";
+  const asset = (init?: RequestInit) =>
+    handler()(new Request("http://localhost/_astro/a%20b.js", init));
+
+  test("stays on HEAD, 304 and 206 responses", async () => {
+    const etag = (await asset())?.headers.get("etag") ?? "";
+    for (const [init, status] of [
+      [{ method: "HEAD" }, 200],
+      [{ headers: { "if-none-match": etag } }, 304],
+      [{ headers: { range: "bytes=0-1" } }, 206],
+    ] as const) {
+      const response = await asset(init);
+      expect(response?.status).toBe(status);
+      expect(response?.headers.get("cache-control")).toBe(immutable);
+    }
+  });
+
+  test.each(["GET", "HEAD"])(
+    "is not sent with a 416 for %s",
+    async (method) => {
+      const response = await asset({
+        method,
+        headers: { range: "bytes=999-" },
+      });
+      expect(response?.status).toBe(416);
+      expect(response?.headers.get("content-range")).toBe("bytes */5");
+      expect(response?.headers.get("cache-control")).toBeNull();
+    },
+  );
+});
+
+describe("prerendered error pages", () => {
+  /** An app whose every request ends in the error page at `errorUrl`. */
+  function errorApp(errorUrl: string | Request) {
+    return {
+      getAllowedDomains: () => [],
+      match: () => undefined,
+      removeBase: (value: string) => value,
+      manifest: {
+        trailingSlash: "ignore",
+        assetsDir: "_astro",
+        buildFormat: "directory",
+      },
+      adapterLogger: console,
+      render: (
+        _request: Request,
+        options: { prerenderedErrorPageFetch: typeof fetch },
+      ) => options.prerenderedErrorPageFetch(errorUrl),
+    } as unknown as BaseApp;
+  }
+
+  async function errorClient(files: Record<string, string>) {
+    const directory = await mkdtemp(path.join(outside, "errors-"));
+    for (const [name, body] of Object.entries(files)) {
+      await mkdir(path.dirname(path.join(directory, name)), {
+        recursive: true,
+      });
+      await writeFile(path.join(directory, name), body);
+    }
+    return {
+      server: "src",
+      client: directory,
+      trustedProxies: new Array<string>(),
+    } as Options;
+  }
+
+  const errorHeaders = [
+    { pathname: "/", headers: [{ key: "x-page", value: "home" }] },
+    { pathname: "/docs/404", headers: [{ key: "x-page", value: "docs" }] },
+    { pathname: "/404", headers: [{ key: "x-page", value: "not found" }] },
+    { pathname: "/500/", headers: [{ key: "x-page", value: "failed" }] },
+  ];
+
+  test("reads one for a Request input", async () => {
+    const handle = createAppHandler(
+      errorApp(new Request("http://localhost/404.html")),
+      await errorClient({ "404.html": "custom error" }),
+    );
+    const response = await handle(new Request("http://localhost/missing"));
+    expect(await response.text()).toBe("custom error");
+  });
+
+  test.each([
+    ["404.html", "not found"],
+    ["404/index.html", "not found"],
+    ["500.html", "failed"],
+    ["500/index.html", "failed"],
+  ])("%s keeps its static headers for another path", async (file, value) => {
+    const handle = createStandaloneHandler(
+      errorApp(`http://localhost/${file}`),
+      await errorClient({ [file]: "custom error" }),
+      errorHeaders,
+    );
+    const response = await handle(new Request("http://localhost/missing"));
+    expect(await response.text()).toBe("custom error");
+    expect(response.headers.get("content-type")).toBe(
+      "text/html; charset=utf-8",
+    );
+    expect(response.headers.get("x-page")).toBe(value);
+  });
+
+  test("gets no other page's headers when it has none", async () => {
+    const handle = createStandaloneHandler(
+      errorApp("http://localhost/404.html"),
+      await errorClient({ "404.html": "custom error" }),
+      errorHeaders.filter(({ pathname }) => pathname !== "/404"),
+    );
+    const response = await handle(new Request("http://localhost/missing"));
+    expect(await response.text()).toBe("custom error");
+    expect(response.headers.get("x-page")).toBeNull();
+  });
 });

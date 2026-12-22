@@ -1,0 +1,13 @@
+---
+export const prerender = true;
+Astro.csp?.insertScriptResource("https://not-found.example.com");
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>404</title>
+  </head>
+  <body>prerendered not found page</body>
+</html>
