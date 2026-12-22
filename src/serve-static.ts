@@ -208,6 +208,12 @@ function prerenderedRoutes(app: BaseApp) {
     .filter(({ prerender }) => prerender);
 }
 
+/** These formats write the page `/about` to `about.html`. */
+function writesFlatPages(app: BaseApp) {
+  const { buildFormat } = app.manifest;
+  return buildFormat === "file" || buildFormat === "preserve";
+}
+
 /**
  * Lists the files that can hold the page at a path, the one Astro wrote it to
  * first. With "file" and "preserve" both `about.html` and `about/index.html`
@@ -217,7 +223,7 @@ function prerenderedRoutes(app: BaseApp) {
  */
 function pageFilesLookup(app: BaseApp) {
   const { buildFormat } = app.manifest;
-  const flatPages = buildFormat === "file" || buildFormat === "preserve";
+  const flatPages = writesFlatPages(app);
   const pageRoutes = flatPages
     ? prerenderedRoutes(app).filter(({ type }) => type !== "endpoint")
     : [];
@@ -319,6 +325,7 @@ export function createStaticHandler(
 ) {
   const client = resolveClientDir(options);
   const clientRoot = realpath(client);
+  const flatPages = writesFlatPages(app);
   const pageFiles = pageFilesLookup(app);
   const staticHeadersFor = staticHeadersLookup(app, client, headersMap);
 
@@ -370,13 +377,11 @@ export function createStaticHandler(
     if (hasSlash && urlPath.includes("//")) servesPage = false;
 
     const pagePath = fsPath.replace(/\/$/, "");
-    const files = pageFiles(pagePath);
+    const flatFile =
+      flatPages && pagePath && !hasSlash ? [`${pagePath}.html`] : [];
     const candidates = servesPage
-      ? [...files, pagePath]
-      : [
-          pagePath,
-          ...files.filter((file) => !hasSlash && file === `${pagePath}.html`),
-        ];
+      ? [...pageFiles(pagePath), pagePath]
+      : [pagePath, ...flatFile];
 
     for (const candidate of candidates) {
       if (isDotfilePath(candidate)) continue;
