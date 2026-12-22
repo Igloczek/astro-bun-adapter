@@ -1582,6 +1582,20 @@ async function testImageNapiAndCollectionStorage() {
   }
 }
 
+/** Each path in `_headers.json` names the file Astro wrote it to. */
+async function assertRecordedFiles(dist: string) {
+  const headers = JSON.parse(
+    await readFile(path.join(dist, "_headers.json"), "utf8"),
+  ) as { pathname: string; file: string }[];
+  assert.ok(headers.length > 0, "Astro did not emit static CSP headers");
+  for (const { pathname, file } of headers) {
+    assert.ok(
+      await Bun.file(path.join(dist, "client", file)).exists(),
+      `${pathname} was not written to ${file}`,
+    );
+  }
+}
+
 /**
  * Builds a copy of test/fixture-pages in its own directory, so that builds
  * can run side by side.
@@ -1610,17 +1624,19 @@ async function buildPages(
     directory,
     environment,
   );
+  await assertRecordedFiles(path.join(directory, "dist"));
   return directory;
 }
 
 /**
- * Public files named like the pages `pub/index.astro` and `man.astro`, at the
- * paths where the format does not write those pages.
+ * Public files named like the pages `pub/index.astro`, `man.astro` and `/amb/r`
+ * from `amb/[...rest].astro`, at the paths where the format does not write
+ * those pages.
  */
 const similarPublicFiles = {
   directory: ["pub.html", "man.html"],
-  file: ["pub/index.html", "man/index.html"],
-  preserve: ["pub.html", "man/index.html"],
+  file: ["pub/index.html", "man/index.html", "amb/r/index.html"],
+  preserve: ["pub.html", "man/index.html", "amb/r/index.html"],
 } as const;
 
 /** Every page of test/fixture-pages allows a script host of its own. */
@@ -1686,6 +1702,7 @@ async function assertPageFileHeaders(
     [`/legacy/old.html${suffix}`, "old"],
     [`/legacy/old.html${suffix}/`, "old"],
     ["/index.html/", "home"],
+    [`/amb/r${suffix}`, "amb"],
   ] as const) {
     const response = await fetch(`${baseUrl}${base}${requestPath}`);
     assert.equal(response.status, 200, `${base}${requestPath} (${format})`);
@@ -1864,10 +1881,7 @@ try {
   await testPrerenderedPages();
 
   await run(["bunx", "astro", "build"], site, { ADAPTER_MODE: "standalone" });
-  const headers = JSON.parse(
-    await readFile(path.join(site, "dist/_headers.json"), "utf8"),
-  ) as unknown[];
-  assert.ok(headers.length > 0, "Astro did not emit static CSP headers");
+  await assertRecordedFiles(path.join(site, "dist"));
   await testStandalone();
   await testPortableOutput();
 

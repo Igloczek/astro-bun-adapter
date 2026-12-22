@@ -31,6 +31,7 @@ describe("static headers manifest", () => {
       JSON.stringify([
         {
           pathname: "/docs",
+          file: "/docs/index.html",
           headers: [
             { key: "Content-Security-Policy", value: "default-src 'self'" },
           ],

@@ -3,12 +3,18 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
+import type { IntegrationResolvedRoute } from "astro";
 import type { BaseApp } from "astro/app";
 
+import { outputFile } from "../../src/page-files.ts";
 import { createAppHandler } from "../../src/serve-app.ts";
 import { createStaticHandler } from "../../src/serve-static.ts";
 import { createStandaloneHandler } from "../../src/standalone.ts";
-import type { BunAppHeadersJson, Options } from "../../src/types.ts";
+import type {
+  BunAppHeadersJson,
+  Options,
+  StaticHeaders,
+} from "../../src/types.ts";
 
 /** A prerendered route as Astro's manifest lists it. */
 function prerenderedRoute(
@@ -24,6 +30,25 @@ function prerenderedRoute(
       fallbackRoutes: [],
     },
   };
+}
+
+/** Adds the file the build records for each path, unless the test names it. */
+function withFiles(
+  headers: (BunAppHeadersJson[number] & { file?: string })[],
+  routes: ReturnType<typeof prerenderedRoute>[],
+  format: "directory" | "file" | "preserve",
+): StaticHeaders {
+  return headers.map((entry) => {
+    const route = routes.find(({ routeData }) =>
+      routeData.pattern.test(entry.pathname),
+    )?.routeData;
+    const resolved = {
+      type: route?.type ?? "page",
+      origin: "project",
+      entrypoint: `src/pages/${route?.isIndex ? "index" : "page"}.astro`,
+    } as IntegrationResolvedRoute;
+    return { file: outputFile(entry.pathname, resolved, format), ...entry };
+  });
 }
 
 let client: string;
@@ -92,7 +117,11 @@ function handler(trailingSlash: TrailingSlash = "ignore") {
     // `server: "src"` stops the walk up from src/shared.ts at src/, and an
     // absolute `client` resolves to itself.
     const options = { server: "src", client } as Options;
-    staticHandler = createStaticHandler(app, options, headersMap);
+    staticHandler = createStaticHandler(
+      app,
+      options,
+      withFiles(headersMap, [], "directory"),
+    );
     handlers.set(trailingSlash, staticHandler);
   }
   return staticHandler;
@@ -267,12 +296,16 @@ describe("prerendered error pages", () => {
     } as Options;
   }
 
-  const errorHeaders = [
-    { pathname: "/", headers: [{ key: "x-page", value: "home" }] },
-    { pathname: "/docs/404", headers: [{ key: "x-page", value: "docs" }] },
-    { pathname: "/404", headers: [{ key: "x-page", value: "not found" }] },
-    { pathname: "/500/", headers: [{ key: "x-page", value: "failed" }] },
-  ];
+  const errorHeaders = (suffix: string) =>
+    [
+      { pathname: "/", file: "/index.html", value: "home" },
+      { pathname: "/docs/404", file: `/docs/404${suffix}`, value: "docs" },
+      { pathname: "/404", file: `/404${suffix}`, value: "not found" },
+      { pathname: "/500/", file: `/500${suffix}`, value: "failed" },
+    ].map(({ value, ...entry }) => ({
+      ...entry,
+      headers: [{ key: "x-page", value }],
+    }));
 
   test("reads one for a Request input", async () => {
     const handle = createAppHandler(
@@ -292,7 +325,7 @@ describe("prerendered error pages", () => {
     const handle = createStandaloneHandler(
       errorApp(`http://localhost/${file}`),
       await errorClient({ [file]: "custom error" }),
-      errorHeaders,
+      errorHeaders(file.endsWith("/index.html") ? "/index.html" : ".html"),
     );
     const response = await handle(new Request("http://localhost/missing"));
     expect(await response.text()).toBe("custom error");
@@ -306,7 +339,7 @@ describe("prerendered error pages", () => {
     const handle = createStandaloneHandler(
       errorApp("http://localhost/404.html"),
       await errorClient({ "404.html": "custom error" }),
-      errorHeaders.filter(({ pathname }) => pathname !== "/404"),
+      errorHeaders(".html").filter(({ pathname }) => pathname !== "/404"),
     );
     const response = await handle(new Request("http://localhost/missing"));
     expect(await response.text()).toBe("custom error");
@@ -357,7 +390,7 @@ describe("pages requested with or without a trailing slash", () => {
     base = "",
     clientDir = format === "directory" ? pages : flat,
     routeData: { prerender: boolean } | undefined = { prerender: true },
-    pageHeaders: BunAppHeadersJson = [
+    pageHeaders: Parameters<typeof withFiles>[0] = [
       { pathname: "/", headers: [{ key: "x-page", value: "home" }] },
       { pathname: "/about/", headers: [{ key: "x-page", value: "about" }] },
       { pathname: "/about/team", headers: [{ key: "x-page", value: "team" }] },
@@ -381,7 +414,11 @@ describe("pages requested with or without a trailing slash", () => {
       server: "src",
       client: clientDir,
     } as Options;
-    const staticHandler = createStaticHandler(app, options, pageHeaders);
+    const staticHandler = createStaticHandler(
+      app,
+      options,
+      withFiles(pageHeaders, routes, format),
+    );
     return (requestPath: string, init?: RequestInit) =>
       staticHandler(new Request(`http://localhost${base}${requestPath}`, init));
   }
@@ -663,9 +700,13 @@ describe("pages requested with or without a trailing slash", () => {
   });
 
   test("a page wins over a public file with a similar name", async () => {
-    const pageHeaders = ["/pub", "/man", "/docs/intro"].map((pathname) => ({
-      pathname,
-      headers: [{ key: "x-page", value: pathname }],
+    const pageHeaders = [
+      { pathname: "/pub" },
+      { pathname: "/man" },
+      { pathname: "/docs/intro", file: "/docs/intro.html" },
+    ].map((entry) => ({
+      ...entry,
+      headers: [{ key: "x-page", value: entry.pathname }],
     }));
     // pub/index.astro, man.astro, and docs/intro from [...path].astro, which
     // docs/[section]/index.astro also matches but does not build.
@@ -718,6 +759,49 @@ describe("pages requested with or without a trailing slash", () => {
         expect(await response?.text()).toBe("public");
         expect(response?.headers.get("x-page"), file).toBeNull();
       }
+    }
+  });
+
+  test("overlapping dynamic routes never cost a page its headers", async () => {
+    // Both routes match /amb/r, and nothing at run time says which built it.
+    const routes = [
+      prerenderedRoute("/amb/([^/]+?)", { isIndex: true }),
+      prerenderedRoute("/amb(?:/(.*?))?"),
+    ];
+    for (const [pageFile, publicFile] of [
+      ["/amb/r.html", "/amb/r/index.html"],
+      ["/amb/r/index.html", "/amb/r.html"],
+    ] as const) {
+      const directory = await write(
+        await mkdtemp(path.join(outside, "overlap-")),
+        { [pageFile]: "page", [publicFile]: "public" },
+      );
+      const request = pageHandler(
+        "ignore",
+        "preserve",
+        "",
+        directory,
+        undefined,
+        [
+          {
+            pathname: "/amb/r",
+            file: pageFile,
+            headers: [{ key: "x-page", value: "page" }],
+          },
+        ],
+        routes,
+      );
+      for (const requestPath of ["/amb/r", pageFile, publicFile]) {
+        const response = await request(requestPath);
+        const body = await response?.text();
+        expect(body, requestPath).toBeString();
+        expect(response?.headers.get("x-page") ?? "public").toBe(body!);
+      }
+      // As in v1.5.1, the index file answers at the page's own path.
+      const response = await request("/amb/r");
+      expect(await response?.text()).toBe(
+        pageFile.endsWith("/index.html") ? "page" : "public",
+      );
     }
   });
 

@@ -2,7 +2,7 @@ import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import type { BunAppHeadersJson, Options } from "./types.js";
+import type { StaticHeaders, Options } from "./types.js";
 import { PACKAGE_NAME } from "./config.js";
 
 export const STATIC_HEADERS_FILE = "_headers.json";
@@ -34,7 +34,7 @@ export function resolveOutputDir(options: Options): string {
   return path.dirname(resolveClientDir(options));
 }
 
-function isHeadersJson(value: unknown): value is BunAppHeadersJson {
+function isHeadersJson(value: unknown): value is StaticHeaders {
   return (
     Array.isArray(value) &&
     value.every(
@@ -43,6 +43,8 @@ function isHeadersJson(value: unknown): value is BunAppHeadersJson {
         entry !== null &&
         "pathname" in entry &&
         typeof entry.pathname === "string" &&
+        "file" in entry &&
+        typeof entry.file === "string" &&
         "headers" in entry &&
         Array.isArray(entry.headers) &&
         entry.headers.every((header: unknown) => {
@@ -58,7 +60,7 @@ function isHeadersJson(value: unknown): value is BunAppHeadersJson {
 
 export async function readHeadersJson(
   outDir: string | URL,
-): Promise<BunAppHeadersJson | undefined> {
+): Promise<StaticHeaders | undefined> {
   const file = Bun.file(
     outDir instanceof URL
       ? new URL(STATIC_HEADERS_FILE, outDir)
@@ -78,6 +80,6 @@ export async function readHeadersJson(
   }
 }
 
-export async function writeHeadersJson(output: URL, value: BunAppHeadersJson) {
+export async function writeHeadersJson(output: URL, value: StaticHeaders) {
   await writeFile(output, JSON.stringify(value, null, 2), "utf8");
 }

@@ -6,7 +6,7 @@ import { BaseApp } from "astro/app";
 import { resolveClientDir } from "./shared.js";
 import { staticHeadersLookup } from "./serve-static.js";
 import type {
-  BunAppHeadersJson,
+  StaticHeaders,
   BunRequestContext,
   Options,
   RequestHandler,
@@ -122,7 +122,7 @@ async function readErrorPageFromDisk(
       const headers = new Headers({
         "Content-Type": "text/html; charset=utf-8",
       });
-      for (const header of await staticHeadersFor(`/${filePath}`)) {
+      for (const header of staticHeadersFor(`/${filePath}`)) {
         headers.set(header.key, header.value);
       }
       return new Response(file, { headers });
@@ -143,10 +143,10 @@ export function defaultServerPort(port: number) {
 export function createAppHandler(
   app: BaseApp,
   options: Options,
-  headersMap?: BunAppHeadersJson,
+  headersMap?: StaticHeaders,
 ): RequestHandler {
   const client = resolveClientDir(options);
-  const staticHeadersFor = staticHeadersLookup(app, client, headersMap);
+  const staticHeadersFor = staticHeadersLookup(headersMap);
   const fallbackServerPort = defaultServerPort(options.port);
 
   const prerenderedErrorPageFetch = async (url: URL | RequestInfo) => {

@@ -1,11 +1,10 @@
 import { realpath, stat } from "node:fs/promises";
 import path from "node:path";
 
-import type { RouteData } from "astro";
 import type { BaseApp } from "astro/app";
 
 import { resolveClientDir } from "./shared.js";
-import type { BunAppHeadersJson, Options } from "./types.js";
+import type { Options, StaticHeaders } from "./types.js";
 
 function prependForwardSlash(value: string) {
   return value.startsWith("/") ? value : `/${value}`;
@@ -198,16 +197,6 @@ async function fileResponse(
   return new Response(request.method === "HEAD" ? null : body, { headers });
 }
 
-function matchesRoute({ pattern }: RouteData, pathname: string) {
-  return pattern.test(pathname) || pattern.test(`${pathname}/`);
-}
-
-function prerenderedRoutes(app: BaseApp) {
-  return app.manifest.routes
-    .flatMap(({ routeData }) => [routeData, ...routeData.fallbackRoutes])
-    .filter(({ prerender }) => prerender);
-}
-
 /** These formats write the page `/about` to `about.html`. */
 function writesFlatPages(app: BaseApp) {
   const { buildFormat } = app.manifest;
@@ -215,80 +204,39 @@ function writesFlatPages(app: BaseApp) {
 }
 
 /**
- * Lists the files that can hold the page at a path, the one Astro wrote it to
- * first. With "file" and "preserve" both `about.html` and `about/index.html`
- * can exist, and one can be another page or a public file. Only the route
- * tells which is the page: "preserve" writes `about/index.astro` to
- * `about/index.html` and other pages to `about.html`.
+ * Lists the files that can hold the page at a path, in the order to try them.
+ * With "file" and "preserve" both `about.html` and `about/index.html` can
+ * exist, and one can be another page or a public file. "preserve" writes
+ * `about/index.astro` to `about/index.html` and other pages to `about.html`.
  */
 function pageFilesLookup(app: BaseApp) {
-  const { buildFormat } = app.manifest;
-  const flatPages = writesFlatPages(app);
-  const pageRoutes = flatPages
-    ? prerenderedRoutes(app).filter(({ type }) => type !== "endpoint")
-    : [];
+  const { buildFormat, routes } = app.manifest;
+  const pageRoutes = routes
+    .flatMap(({ routeData }) => [routeData, ...routeData.fallbackRoutes])
+    .filter(({ prerender, type }) => prerender && type !== "endpoint");
 
   return (page: string) => {
     const index = `${page}/index.html`;
-    if (!flatPages || !page) return [index];
+    if (!writesFlatPages(app) || !page) return [index];
     const flat = `${page}.html`;
-    const written = pageRoutes
-      .filter((route) => matchesRoute(route, page))
-      .map(({ isIndex }) =>
-        buildFormat === "preserve" && isIndex ? index : flat,
-      );
-    return [...new Set([...written, index, flat])];
+    // Astro writes a literal `?` or `#` of a route encoded in its pattern.
+    const pathname = page.replaceAll("?", "%3F").replaceAll("#", "%23");
+    const matches = pageRoutes.filter(
+      ({ pattern }) => pattern.test(pathname) || pattern.test(`${pathname}/`),
+    );
+    const isFlat =
+      matches.length > 0 &&
+      (buildFormat === "file" || matches.every(({ isIndex }) => !isIndex));
+    return isFlat ? [flat, index] : [index, flat];
   };
 }
 
-// Astro writes these to `404.html` even with `build.format: "directory"`.
-const STATUS_PAGES = new Set(["/404", "/500", "/3xx"]);
-
-/**
- * Finds the headers `_headers.json` holds for the page or endpoint a file of
- * the client output was built from. Keys are indexed once and matched as
- * written: a route can itself end in `.html` or `/index`.
- */
-export function staticHeadersLookup(
-  app: BaseApp,
-  client: string,
-  headersMap: BunAppHeadersJson | undefined,
-) {
-  const byRoute = new Map(
-    headersMap?.map(({ pathname, headers }) => [
-      prependForwardSlash(pathname).replace(/\/$/, ""),
-      headers,
-    ]),
+/** Finds the headers of the page or endpoint a client file was built from. */
+export function staticHeadersLookup(headersMap: StaticHeaders | undefined) {
+  const byFile = new Map(
+    headersMap?.map(({ file, headers }) => [file, headers]),
   );
-  if (byRoute.size === 0) return async () => [];
-
-  const pageFiles = pageFilesLookup(app);
-  const endpoints = prerenderedRoutes(app).filter(
-    ({ type }) => type === "endpoint",
-  );
-
-  const holdsPage = async (file: string, page: string) => {
-    if (!byRoute.has(page)) return false;
-    if (STATUS_PAGES.has(page) && file === `${page}.html`) return true;
-    for (const candidate of pageFiles(page)) {
-      if (candidate === file) return true;
-      if (await Bun.file(path.join(client, candidate)).exists()) return false;
-    }
-    return false;
-  };
-
-  return async (file: string) => {
-    const pages = ["/index.html", ".html"]
-      .filter((suffix) => file.endsWith(suffix))
-      .map((suffix) => file.slice(0, -suffix.length));
-    for (const page of pages) {
-      if (await holdsPage(file, page)) return byRoute.get(page) ?? [];
-    }
-    // An endpoint is written to a file named exactly like its path.
-    const isEndpoint =
-      byRoute.has(file) && endpoints.some((route) => matchesRoute(route, file));
-    return (isEndpoint && byRoute.get(file)) || [];
-  };
+  return (file: string) => byFile.get(file) ?? [];
 }
 
 function isDotfilePath(value: string) {
@@ -321,13 +269,13 @@ function decodePathname(value: string) {
 export function createStaticHandler(
   app: BaseApp,
   options: Options,
-  headersMap: BunAppHeadersJson | undefined,
+  headersMap: StaticHeaders | undefined,
 ) {
   const client = resolveClientDir(options);
   const clientRoot = realpath(client);
   const flatPages = writesFlatPages(app);
   const pageFiles = pageFilesLookup(app);
-  const staticHeadersFor = staticHeadersLookup(app, client, headersMap);
+  const staticHeadersFor = staticHeadersLookup(headersMap);
 
   return async (request: Request): Promise<Response | undefined> => {
     if (request.method !== "GET" && request.method !== "HEAD") return undefined;
@@ -386,8 +334,8 @@ export function createStaticHandler(
     for (const candidate of candidates) {
       if (isDotfilePath(candidate)) continue;
       const headers = new Headers();
-      // `_headers.json` keys are decoded, like the candidates.
-      for (const header of await staticHeadersFor(candidate)) {
+      // `_headers.json` file names are decoded, like the candidates.
+      for (const header of staticHeadersFor(candidate)) {
         headers.set(header.key, header.value);
       }
       if (candidate.startsWith(`/${app.manifest.assetsDir}/`)) {
