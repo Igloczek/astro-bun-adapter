@@ -53,6 +53,7 @@ try {
   assert.ok(packedFiles.includes("README.md"));
   assert.ok(packedFiles.includes("LICENSE"));
   assert.ok(packedFiles.includes("dist/index.js"));
+  assert.ok(packedFiles.includes("dist/image-endpoint.js"));
   assert.ok(packedFiles.includes("dist/index.d.ts"));
   assert.ok(
     packedFiles.every(

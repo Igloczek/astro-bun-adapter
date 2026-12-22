@@ -1,12 +1,18 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
+import type { BaseApp } from "astro/app";
+
 import {
   applyForwardedOrigin,
   applyImageEndpointOrigin,
   applyTrustedHost,
+  createAppHandler,
   defaultServerPort,
+  markImageRequest,
+  redirectsImageSourceAway,
   resolveClientAddress,
 } from "../../src/serve-app.ts";
+import type { Options } from "../../src/types.ts";
 
 describe("trusted proxies", () => {
   test("ignores forged forwarding headers from an untrusted peer", () => {
@@ -219,5 +225,120 @@ describe("default server port", () => {
       else process.env.PORT = value;
       expect(defaultServerPort(4321)).toBe(4321);
     }
+  });
+});
+
+describe("image endpoint requests", () => {
+  const url = "http://localhost:4321/_image?href=%2Fa.png";
+
+  test("carry the resolved client address instead of the client's header", () => {
+    const request = new Request(url, {
+      headers: { cookie: "a=1", "x-forwarded-for": "203.0.113.9" },
+    });
+    const marked = markImageRequest(request, "198.51.100.1");
+    expect(marked.url).toBe(url);
+    expect(marked.headers.get("x-forwarded-for")).toBe("198.51.100.1");
+    expect(marked.headers.get("cookie")).toBe("a=1");
+    expect(request.headers.get("x-forwarded-for")).toBe("203.0.113.9");
+  });
+
+  test("carry no address when it is unknown", () => {
+    const request = new Request(url, {
+      headers: { "x-forwarded-for": "203.0.113.9" },
+    });
+    expect(
+      markImageRequest(request, undefined).headers.has("x-forwarded-for"),
+    ).toBe(false);
+  });
+
+  test("may not be redirected to another site", () => {
+    const siteUrl = new URL("http://127.0.0.1:4321/avatar.png");
+    const request = markImageRequest(new Request(siteUrl), undefined);
+    const redirects = (location: string, status = 302, from = request) =>
+      redirectsImageSourceAway(
+        from,
+        new Response(null, { status, headers: { location } }),
+        siteUrl,
+      );
+    expect(redirects("https://images.example.com/a.png")).toBe(true);
+    expect(redirects("//images.example.com/a.png", 308)).toBe(true);
+    expect(redirects("http://127.0.0.1:9999/a.png")).toBe(true);
+    expect(redirects("/a.png")).toBe(false);
+    expect(redirects("http://")).toBe(false);
+    expect(redirects("https://images.example.com/a.png", 201)).toBe(false);
+    // Other requests are redirected as before.
+    expect(
+      redirects("https://images.example.com/a.png", 302, new Request(siteUrl)),
+    ).toBe(false);
+  });
+
+  test.each([
+    ["https://example.com/moved.png", "/_image", 302],
+    ["http:other.example/moved.png", "/_image", 400],
+    ["https://other.example/moved.png", "/_image", 400],
+    // The adapter's own endpoint never requests a source from the site.
+    ["https://other.example/moved.png", undefined, 302],
+  ])(
+    "behind an HTTPS proxy, a source redirected to %s with endpoint route %s gets %i",
+    async (location, imageEndpointRoute, status) => {
+      const logged: string[] = [];
+      const handle = createAppHandler(
+        {
+          adapterLogger: { warn: (message: string) => logged.push(message) },
+          getAllowedDomains: () => [{ hostname: "example.com" }],
+          match: () => ({ type: "endpoint", route: "/avatar.png" }),
+          render: async () =>
+            new Response(null, { status: 302, headers: { location } }),
+        } as unknown as BaseApp,
+        {
+          client: "../client",
+          host: "127.0.0.1",
+          ...(imageEndpointRoute ? { imageEndpointRoute } : {}),
+          port: 4321,
+          server: "src",
+          trustedProxies: new Array<string>(),
+        } as Options,
+      );
+      const source = new Request("http://example.com/avatar.png", {
+        headers: { "x-forwarded-proto": "https" },
+      });
+      const response = await handle(markImageRequest(source, undefined));
+      expect(response.status).toBe(status);
+      expect(logged).toHaveLength(status === 400 ? 1 : 0);
+    },
+  );
+
+  test("are refused when an image endpoint sent them", async () => {
+    const rendered: Request[] = [];
+    const handle = createAppHandler(
+      {
+        getAllowedDomains: () => undefined,
+        match: () => ({ type: "endpoint", route: "/_image" }),
+        async render(request: Request) {
+          rendered.push(request);
+          return new Response("image");
+        },
+      } as unknown as BaseApp,
+      {
+        client: "../client",
+        host: "127.0.0.1",
+        imageEndpointRoute: "/_image",
+        port: 4321,
+        server: "src",
+        trustedProxies: new Array<string>(),
+      } as Options,
+    );
+    const first = await handle(new Request(url), {
+      clientAddress: "198.51.100.1",
+    });
+    expect(first.status).toBe(200);
+    const sent = rendered[0]!;
+    expect(sent.headers.get("x-forwarded-for")).toBe("198.51.100.1");
+
+    // The generic endpoint passes those headers on to its own request.
+    const second = await handle(new Request(url, { headers: sent.headers }));
+    expect(second.status).toBe(400);
+    expect(second.headers.get("cache-control")).toBe("no-store");
+    expect(rendered).toHaveLength(1);
   });
 });

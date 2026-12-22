@@ -111,7 +111,8 @@ List the proxy's address in the adapter's `trustedProxies` option: `X-Forwarded-
 
 ## Middleware mode: images, shutdown or static files misbehave
 
-- Pass the port you listen on: `handler(request, { clientAddress, serverPort: server.port })`, or Astro Image can't load local images.
+- Pass the port you listen on: `handler(request, { clientAddress, serverPort: server.port })`, so `Astro.url` has the right port when the `Host` isn't in `security.allowedDomains`.
+- Astro Image reads local images from `dist/client`. An image rendered by a route needs its absolute URL and an `image.remotePatterns` entry with a narrow `pathname`. See the [README](https://github.com/Igloczek/astro-bun-adapter#images).
 - Your own `Bun.serve()` owns shutdown: handle `SIGTERM` and `SIGINT` with `await server.stop()`.
 - Your server serves `dist/client` (including `/_astro/`) itself.
 - For several processes, use `supervise()` and pass `reusePort: options.reusePort`.

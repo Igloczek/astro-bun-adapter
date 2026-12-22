@@ -28,6 +28,10 @@
       "types": "./dist/server.d.ts",
       "default": "./dist/server.js"
     },
+    "./image-endpoint.js": {
+      "types": "./dist/image-endpoint.d.ts",
+      "default": "./dist/image-endpoint.js"
+    },
     "./supervisor": {
       "types": "./dist/supervisor.d.ts",
       "default": "./dist/supervisor.js"

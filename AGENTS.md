@@ -36,14 +36,14 @@ These belong to the reverse proxy or CDN, only help static sites, or have nothin
 
 ## Public API
 
-Changes here need the playbook's council: adapter options and their defaults; the package exports (`.`, `./server.js`, `./supervisor`, `./preview.js`) and their signatures; environment variables (`ASTRO_BUN_*`, `HOST`, `PORT`); CLI and `supervise()` behaviour; the supported Astro and Bun ranges. "Not breaking" means all of these keep working unchanged.
+Changes here need the playbook's council: adapter options and their defaults; the package exports (`.`, `./server.js`, `./image-endpoint.js`, `./supervisor`, `./preview.js`) and their signatures; environment variables (`ASTRO_BUN_*`, `HOST`, `PORT`); CLI and `supervise()` behaviour; the supported Astro and Bun ranges. "Not breaking" means all of these keep working unchanged.
 
 ## Build, test, architecture
 
 - Use `bun run format` (Oxfmt) and `bun run lint` (type-aware Oxlint via `oxlint-tsgolint`). Use `bun run typecheck` for full typechecking. Keep `tsc` for the build, which emits inferred declarations and declaration maps.
 - Commands and requirements: [CONTRIBUTING.md](CONTRIBUTING.md). `scripts/verify` is the one entrypoint and CI runs it: `--changed` while iterating, the full run before every push. `--changed` follows imports, so it misses tests that read files from disk (`bun.lock`, `package.json`, fixtures): use the full run for dependency, packaging or fixture changes.
 - `scripts/guard [BASE]` is the regression guard before a release: unit tests with coverage of every `src/` line changed since `BASE`, then the packed fixture.
-- `src/` is the adapter: `index.ts` (integration), `serve-app.ts` and `serve-static.ts` (request handling), `standalone.ts`, `server.ts`, `supervisor.ts`, `worker.ts`, `preview.ts`.
+- `src/` is the adapter: `index.ts` (integration), `serve-app.ts` and `serve-static.ts` (request handling), `image-endpoint.ts` (local images from disk), `standalone.ts`, `server.ts`, `supervisor.ts`, `worker.ts`, `preview.ts`.
 - Unit tests (`test/unit/`) run with `bun test --parallel`, each file in its own worker: no shared ports, fixed temp paths or global state across files. Tests in `supervisor.test.ts` also run concurrently, so each gets its own files and env.
 - Test where the bug lives: `test/unit/` for adapter logic; the packed Astro fixture (`test/fixture/`, `scripts/integration.ts`) for anything a real `astro build` and a running server must show. A bug that reached a user extends the fixture so its whole class is covered.
 - Running against another Astro or Bun: [CONTRIBUTING.md](CONTRIBUTING.md#testing-against-another-astro-or-bun). Releasing: [CONTRIBUTING.md](CONTRIBUTING.md#releasing).

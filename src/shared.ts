@@ -30,6 +30,14 @@ export function resolveClientDir(
   return `${path.resolve(serverDir, options.client)}${path.sep}`;
 }
 
+/** Strips Astro's `base` from a URL path that starts with it. */
+export function removeBase(pathname: string, base: string) {
+  const prefix = base.replace(/\/$/, "");
+  return prefix && pathname.startsWith(`${prefix}/`)
+    ? pathname.slice(prefix.length)
+    : pathname;
+}
+
 export function resolveOutputDir(options: Options): string {
   return path.dirname(resolveClientDir(options));
 }

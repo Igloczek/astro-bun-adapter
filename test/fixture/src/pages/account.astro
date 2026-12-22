@@ -1,0 +1,8 @@
+---
+// A page that differs per visitor, so it must never reach a shared image URL.
+const user = Astro.cookies.get("user")?.value ?? "nobody";
+---
+
+<p>
+  account of {user} from {Astro.clientAddress}
+</p>

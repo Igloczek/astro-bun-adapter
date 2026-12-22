@@ -60,7 +60,7 @@
       {
         "id": "middleware-mode",
         "question": "Middleware mode: images, shutdown or static files misbehave",
-        "answer": "- Pass the port you listen on: `handler(request, { clientAddress, serverPort: server.port })`, or Astro Image can't load local images.\n- Your own `Bun.serve()` owns shutdown: handle `SIGTERM` and `SIGINT` with `await server.stop()`.\n- Your server serves `dist/client` (including `/_astro/`) itself.\n- For several processes, use `supervise()` and pass `reusePort: options.reusePort`."
+        "answer": "- Pass the port you listen on: `handler(request, { clientAddress, serverPort: server.port })`, so `Astro.url` has the right port when the `Host` isn't in `security.allowedDomains`.\n- Astro Image reads local images from `dist/client`. An image rendered by a route needs its absolute URL and an `image.remotePatterns` entry with a narrow `pathname`. See the [README](https://github.com/{repo}#images).\n- Your own `Bun.serve()` owns shutdown: handle `SIGTERM` and `SIGINT` with `await server.stop()`.\n- Your server serves `dist/client` (including `/_astro/`) itself.\n- For several processes, use `supervise()` and pass `reusePort: options.reusePort`."
       },
       {
         "id": "sessions-location",
