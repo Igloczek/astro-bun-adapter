@@ -6,7 +6,10 @@
   "kind": "issue",
   "reporter": "jesseagleboy",
   "affectedUsers": [],
-  "owner": null,
+  "owner": {
+    "name": "workflow:22b4b43a5a3bc2126dac534a84d500c2",
+    "since": "2026-12-22T23:20:51Z"
+  },
   "resolution": "answer",
   "problem": "Question: does Bun 1.5, with AOT or any other updates, bring any big improvements for an Astro + Bun server? The reporter wants to know what is new between the two.",
   "acceptance": "The reporter gets an evidence-backed answer on whether Bun 1.5 (AOT or other changes) brings big improvements for an Astro server running on Bun, and what those are. Context, not a requirement: they run Astro with the Emdash CMS on Railway and expect some workerd-related parts may not work with AOT.",
@@ -26,6 +29,11 @@
       "at": "2026-12-22T23:20:35Z",
       "by": "workflow:22b4b43a5a3bc2126dac534a84d500c2/agent",
       "action": "init"
+    },
+    {
+      "at": "2026-12-22T23:20:51Z",
+      "by": "workflow:22b4b43a5a3bc2126dac534a84d500c2",
+      "action": "claim"
     }
   ]
 }
