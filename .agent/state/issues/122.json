@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/astro-bun-adapter",
+  "issue": 122,
+  "title": "Static files and prerendered pages return 404 in a server compiled with bun compile",
+  "kind": "issue",
+  "reporter": "jesseagleboy",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "Static files and prerendered pages return 404 in a server compiled with bun compile",
+  "acceptance": "A server built with `bun compile ./dist/server/entry.mjs --asset dist/client` serves public files, prerendered pages and local Astro images with the same status and content as the same build run with `bun ./dist/server/entry.mjs`.",
+  "items": [
+    {
+      "id": "original",
+      "summary": "Static files and prerendered pages return 404 in a server compiled with bun compile",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-22T23:36:14Z",
+      "by": "workflow:0ca8261bf480d876568da3cd354e6ce2",
+      "action": "init"
+    }
+  ]
+}
