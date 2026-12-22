@@ -21,9 +21,12 @@ function prerenderedRoute(
   pattern: string,
   { isIndex = false, type = "page" } = {},
 ) {
+  // A static path has no parameters, a dynamic one has a capture group.
+  const params = pattern.includes("(") ? ["param"] : [];
   return {
     routeData: {
       pattern: new RegExp(`^${pattern}\\/?$`),
+      params,
       prerender: true,
       isIndex,
       type,
@@ -758,6 +761,38 @@ describe("pages requested with or without a trailing slash", () => {
         const response = await request(`/${file}`);
         expect(await response?.text()).toBe("public");
         expect(response?.headers.get("x-page"), file).toBeNull();
+      }
+    }
+  });
+
+  test("a static page keeps its path next to a dynamic index route", async () => {
+    // [lang]/index.astro builds /en only, but its pattern matches both pages.
+    const routes = [
+      prerenderedRoute("/about"),
+      prerenderedRoute("/info"),
+      prerenderedRoute("/about/([^/]+?)"),
+      prerenderedRoute("/([^/]+?)", { isIndex: true }),
+    ];
+    const directory = await write(path.join(outside, "static-dynamic"), {
+      "about.html": "/about",
+      "about/index.html": "/about/index",
+      "info.html": "/info",
+      "info/index.html": "public",
+      "en/index.html": "/en",
+    });
+    const request = pageHandler(
+      "ignore",
+      "preserve",
+      "",
+      directory,
+      undefined,
+      [],
+      routes,
+    );
+    for (const page of ["/about", "/info", "/en"]) {
+      for (const requestPath of [page, `${page}/`]) {
+        const response = await request(requestPath);
+        expect(await response?.text(), requestPath).toBe(page);
       }
     }
   });

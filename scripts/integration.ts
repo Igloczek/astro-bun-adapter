@@ -1670,6 +1670,7 @@ async function assertPrerenderedPages(
     ["/legacy/old.html", /prerendered old page/, "old"],
     ["/pub", /prerendered pub page/, "pub"],
     ["/man", /prerendered man page/, "man"],
+    ["/en", /prerendered lang page/, "lang"],
   ] as const) {
     const plain = `${base}${route}`;
     const spellings = {

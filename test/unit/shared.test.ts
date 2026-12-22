@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -39,6 +39,24 @@ describe("static headers manifest", () => {
       ]),
     );
     expect(await readHeadersJson(url)).toHaveLength(1);
+  });
+
+  test("an entry without a file is named and leaves the others working", async () => {
+    const { directory, url } = await outputDirectory();
+    const headers = [{ key: "Content-Security-Policy", value: "x" }];
+    const valid = { pathname: "/docs", file: "/docs/index.html", headers };
+    await writeFile(
+      path.join(directory, "_headers.json"),
+      JSON.stringify([{ pathname: "/added", headers }, valid]),
+    );
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      expect(await readHeadersJson(url)).toEqual([valid]);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0]?.[0]).toContain("/added");
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   test("rejects malformed or unexpected data", async () => {

@@ -2,7 +2,7 @@ import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import type { StaticHeaders, Options } from "./types.js";
+import type { BunAppHeadersJson, Options, StaticHeaders } from "./types.js";
 import { PACKAGE_NAME } from "./config.js";
 
 export const STATIC_HEADERS_FILE = "_headers.json";
@@ -34,7 +34,7 @@ export function resolveOutputDir(options: Options): string {
   return path.dirname(resolveClientDir(options));
 }
 
-function isHeadersJson(value: unknown): value is StaticHeaders {
+function isHeadersJson(value: unknown): value is BunAppHeadersJson {
   return (
     Array.isArray(value) &&
     value.every(
@@ -43,8 +43,6 @@ function isHeadersJson(value: unknown): value is StaticHeaders {
         entry !== null &&
         "pathname" in entry &&
         typeof entry.pathname === "string" &&
-        "file" in entry &&
-        typeof entry.file === "string" &&
         "headers" in entry &&
         Array.isArray(entry.headers) &&
         entry.headers.every((header: unknown) => {
@@ -56,6 +54,12 @@ function isHeadersJson(value: unknown): value is StaticHeaders {
         }),
     )
   );
+}
+
+function namesFile(
+  entry: BunAppHeadersJson[number],
+): entry is StaticHeaders[number] {
+  return "file" in entry && typeof entry.file === "string";
 }
 
 export async function readHeadersJson(
@@ -71,7 +75,13 @@ export async function readHeadersJson(
   try {
     const value: unknown = JSON.parse(await file.text());
     if (!isHeadersJson(value)) throw new Error("unexpected data shape");
-    return value;
+    const ignored = value.filter((entry) => !namesFile(entry));
+    if (ignored.length > 0) {
+      console.warn(
+        `[${PACKAGE_NAME}] Ignoring the entries in ${STATIC_HEADERS_FILE} without a "file": ${ignored.map(({ pathname }) => pathname).join(", ")}. Add the path in the client output, such as "/about/index.html".`,
+      );
+    }
+    return value.filter(namesFile);
   } catch (error) {
     console.error(
       `[${PACKAGE_NAME}] Could not parse ${STATIC_HEADERS_FILE}: ${(error as Error).message}`,

@@ -224,9 +224,12 @@ function pageFilesLookup(app: BaseApp) {
     const matches = pageRoutes.filter(
       ({ pattern }) => pattern.test(pathname) || pattern.test(`${pathname}/`),
     );
+    // A route without parameters always builds its path; others may not.
+    const own = matches.find(({ params }) => params.length === 0);
+    const builders = own ? [own] : matches;
     const isFlat =
-      matches.length > 0 &&
-      (buildFormat === "file" || matches.every(({ isIndex }) => !isIndex));
+      builders.length > 0 &&
+      (buildFormat === "file" || builders.every(({ isIndex }) => !isIndex));
     return isFlat ? [flat, index] : [index, flat];
   };
 }
