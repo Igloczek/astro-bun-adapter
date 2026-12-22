@@ -188,7 +188,7 @@ If you set `manualChunks` for the server build, leave this adapter's modules out
 | Workers with your own `Bun.serve()` |    ✅     |                         ❌                         |                           ❌                           |                                       ❌                                       |
 | Setup before workers start          |    ✅     |                         ❌                         |                           ❌                           |                                       ❌                                       |
 | Zero dependencies                   |    ✅     |                         ✅                         |                           ❌                           |                                       ✅                                       |
-| Known security issues               |     0     |                         0                          |                           1                            |                                       0                                        |
+| Known security issues               |     0     |                         0                          |                           0                            |                                       0                                        |
 | License                             |    MIT    |                        MIT                         |                          MIT                           |                                     BSD-3                                      |
 
 ## Compatibility and releases
