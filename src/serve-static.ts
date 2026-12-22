@@ -1,6 +1,7 @@
 import { realpath, stat } from "node:fs/promises";
 import path from "node:path";
 
+import type { RouteData } from "astro";
 import type { BaseApp } from "astro/app";
 
 import { resolveClientDir } from "./shared.js";
@@ -197,19 +198,50 @@ async function fileResponse(
   return new Response(request.method === "HEAD" ? null : body, { headers });
 }
 
-/** These formats write the page `/about` to `about.html`. */
-function writesFlatPages(app: BaseApp) {
+function matchesRoute({ pattern }: RouteData, pathname: string) {
+  return pattern.test(pathname) || pattern.test(`${pathname}/`);
+}
+
+function prerenderedRoutes(app: BaseApp) {
+  return app.manifest.routes
+    .flatMap(({ routeData }) => [routeData, ...routeData.fallbackRoutes])
+    .filter(({ prerender }) => prerender);
+}
+
+/**
+ * Lists the files that can hold the page at a path, the one Astro wrote it to
+ * first. With "file" and "preserve" both `about.html` and `about/index.html`
+ * can exist, and one can be another page or a public file. Only the route
+ * tells which is the page: "preserve" writes `about/index.astro` to
+ * `about/index.html` and other pages to `about.html`.
+ */
+function pageFilesLookup(app: BaseApp) {
   const { buildFormat } = app.manifest;
-  return buildFormat === "file" || buildFormat === "preserve";
+  const flatPages = buildFormat === "file" || buildFormat === "preserve";
+  const pageRoutes = flatPages
+    ? prerenderedRoutes(app).filter(({ type }) => type !== "endpoint")
+    : [];
+
+  return (page: string) => {
+    const index = `${page}/index.html`;
+    if (!flatPages || !page) return [index];
+    const flat = `${page}.html`;
+    const written = pageRoutes
+      .filter((route) => matchesRoute(route, page))
+      .map(({ isIndex }) =>
+        buildFormat === "preserve" && isIndex ? index : flat,
+      );
+    return [...new Set([...written, index, flat])];
+  };
 }
 
 // Astro writes these to `404.html` even with `build.format: "directory"`.
 const STATUS_PAGES = new Set(["/404", "/500", "/3xx"]);
 
 /**
- * Finds the headers `_headers.json` holds for the page a file of the client
- * output was built from. Keys are indexed once and matched as written: a route
- * can itself end in `.html` or `/index`.
+ * Finds the headers `_headers.json` holds for the page or endpoint a file of
+ * the client output was built from. Keys are indexed once and matched as
+ * written: a route can itself end in `.html` or `/index`.
  */
 export function staticHeadersLookup(
   app: BaseApp,
@@ -218,36 +250,38 @@ export function staticHeadersLookup(
 ) {
   const byRoute = new Map(
     headersMap?.map(({ pathname, headers }) => [
-      prependForwardSlash(pathname).replace(/(?<=.)\/$/, ""),
+      prependForwardSlash(pathname).replace(/\/$/, ""),
       headers,
     ]),
   );
-  const { buildFormat } = app.manifest;
+  if (byRoute.size === 0) return async () => [];
 
-  const routeOf = async (file: string): Promise<string | undefined> => {
-    if (file === "/index.html") return "/";
-    const flat = file.slice(0, -".html".length);
-    const index = file.endsWith("/index.html")
-      ? file.slice(0, -"/index.html".length)
-      : undefined;
+  const pageFiles = pageFilesLookup(app);
+  const endpoints = prerenderedRoutes(app).filter(
+    ({ type }) => type === "endpoint",
+  );
 
-    if (buildFormat === "file") return flat;
-    if (buildFormat !== "preserve") {
-      return index ?? (STATUS_PAGES.has(flat) ? flat : undefined);
+  const holdsPage = async (file: string, page: string) => {
+    if (!byRoute.has(page)) return false;
+    if (STATUS_PAGES.has(page) && file === `${page}.html`) return true;
+    for (const candidate of pageFiles(page)) {
+      if (candidate === file) return true;
+      if (await Bun.file(path.join(client, candidate)).exists()) return false;
     }
-    if (!index || !byRoute.has(index)) return flat;
-    // `a/index.html` is the page `/a` from `a/index.astro`, unless `/a` has a
-    // file of its own: then it is the page `/a/index` from `a/[slug].astro`.
-    const ownFile = `${index}.html`;
-    const hasOwnFile =
-      (await Bun.file(path.join(client, ownFile)).exists()) &&
-      (await routeOf(ownFile)) === index;
-    return hasOwnFile ? flat : index;
+    return false;
   };
 
   return async (file: string) => {
-    if (byRoute.size === 0 || !file.endsWith(".html")) return [];
-    return byRoute.get((await routeOf(file)) ?? "") ?? [];
+    const pages = ["/index.html", ".html"]
+      .filter((suffix) => file.endsWith(suffix))
+      .map((suffix) => file.slice(0, -suffix.length));
+    for (const page of pages) {
+      if (await holdsPage(file, page)) return byRoute.get(page) ?? [];
+    }
+    // An endpoint is written to a file named exactly like its path.
+    const isEndpoint =
+      byRoute.has(file) && endpoints.some((route) => matchesRoute(route, file));
+    return (isEndpoint && byRoute.get(file)) || [];
   };
 }
 
@@ -285,7 +319,7 @@ export function createStaticHandler(
 ) {
   const client = resolveClientDir(options);
   const clientRoot = realpath(client);
-  const flatPages = writesFlatPages(app);
+  const pageFiles = pageFilesLookup(app);
   const staticHeadersFor = staticHeadersLookup(app, client, headersMap);
 
   return async (request: Request): Promise<Response | undefined> => {
@@ -336,19 +370,13 @@ export function createStaticHandler(
     if (hasSlash && urlPath.includes("//")) servesPage = false;
 
     const pagePath = fsPath.replace(/\/$/, "");
-    const htmlFile = flatPages && pagePath ? [`${pagePath}.html`] : [];
-    const indexFile = `${pagePath}/index.html`;
-    // `about.html` can sit next to an `about/` directory of child pages, whose
-    // `index.html` is then the page `/about/index`. But with "preserve",
-    // `about/index.html` is usually the page `/about`, not `/about/index`.
-    const indexFirst =
-      app.manifest.buildFormat === "preserve" && pagePath.endsWith("/index");
-    const pageFiles = indexFirst
-      ? [indexFile, ...htmlFile]
-      : [...htmlFile, indexFile];
+    const files = pageFiles(pagePath);
     const candidates = servesPage
-      ? [...pageFiles, pagePath]
-      : [pagePath, ...(hasSlash ? [] : htmlFile)];
+      ? [...files, pagePath]
+      : [
+          pagePath,
+          ...files.filter((file) => !hasSlash && file === `${pagePath}.html`),
+        ];
 
     for (const candidate of candidates) {
       if (isDotfilePath(candidate)) continue;

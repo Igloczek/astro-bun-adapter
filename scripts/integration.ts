@@ -1586,7 +1586,11 @@ async function testImageNapiAndCollectionStorage() {
  * Builds a copy of test/fixture-pages in its own directory, so that builds
  * can run side by side.
  */
-async function buildPages(name: string, environment: Record<string, string>) {
+async function buildPages(
+  name: string,
+  environment: Record<string, string>,
+  publicFiles: readonly string[],
+) {
   const directory = path.join(temporary, name);
   await cp(path.join(root, "test/fixture-pages"), directory, {
     recursive: true,
@@ -1595,6 +1599,11 @@ async function buildPages(name: string, environment: Record<string, string>) {
     path.join(directory, "package.json"),
     JSON.stringify({ private: true, type: "module" }),
   );
+  for (const file of publicFiles) {
+    const target = path.join(directory, "public", file);
+    await mkdir(path.dirname(target), { recursive: true });
+    await writeFile(target, "public file");
+  }
   await linkModules(path.join(directory, "node_modules"));
   await run(
     ["bun", path.join(site, "node_modules/astro/bin/astro.mjs"), "build"],
@@ -1603,6 +1612,16 @@ async function buildPages(name: string, environment: Record<string, string>) {
   );
   return directory;
 }
+
+/**
+ * Public files named like the pages `pub/index.astro` and `man.astro`, at the
+ * paths where the format does not write those pages.
+ */
+const similarPublicFiles = {
+  directory: ["pub.html", "man.html"],
+  file: ["pub/index.html", "man/index.html"],
+  preserve: ["pub.html", "man/index.html"],
+} as const;
 
 /** Every page of test/fixture-pages allows a script host of its own. */
 function assertPagePolicy(response: Response, policy: string, label: string) {
@@ -1633,6 +1652,8 @@ async function assertPrerenderedPages(
     ["/area/built", /prerendered built page/, "built"],
     ["/area", /on-demand area page/, "area"],
     ["/legacy/old.html", /prerendered old page/, "old"],
+    ["/pub", /prerendered pub page/, "pub"],
+    ["/man", /prerendered man page/, "man"],
   ] as const) {
     const plain = `${base}${route}`;
     const spellings = {
@@ -1655,7 +1676,7 @@ async function assertPrerenderedPages(
 /** Whatever path serves a page's file sends that page's headers. */
 async function assertPageFileHeaders(
   baseUrl: string,
-  format: string,
+  format: keyof typeof similarPublicFiles,
   base: string,
 ) {
   const suffix = format === "directory" ? "/index.html" : ".html";
@@ -1674,17 +1695,36 @@ async function assertPageFileHeaders(
     );
     assertPagePolicy(response, policy, `${base}${requestPath} (${format})`);
   }
+  for (const [requestPath, policy] of [
+    ["/widget.html", "widget"],
+    ["/data.json", "data"],
+  ] as const) {
+    const response = await fetch(`${baseUrl}${base}${requestPath}`);
+    assert.equal(response.status, 200, `${base}${requestPath} (${format})`);
+    assertPagePolicy(response, policy, `${base}${requestPath} (${format})`);
+  }
+  for (const file of similarPublicFiles[format]) {
+    const response = await fetch(`${baseUrl}${base}/${file}`);
+    assert.equal(await response.text(), "public file", `${file} (${format})`);
+    assert.equal(
+      response.headers.get("content-security-policy"),
+      null,
+      `${file} (${format}) must get no page's CSP`,
+    );
+  }
 }
 
 async function testPrerenderedPages() {
   const variants = (["ignore", "always", "never"] as const).flatMap(
     (trailingSlash) =>
-      [
-        { format: "directory", base: "" },
-        { format: "directory", base: "/docs" },
-        { format: "file", base: "" },
-        { format: "preserve", base: "" },
-      ].map((variant) => ({ ...variant, trailingSlash })),
+      (
+        [
+          { format: "directory", base: "" },
+          { format: "directory", base: "/docs" },
+          { format: "file", base: "" },
+          { format: "preserve", base: "" },
+        ] as const
+      ).map((variant) => ({ ...variant, trailingSlash })),
   );
   const failures: unknown[] = [];
   const testNext = async () => {
@@ -1692,12 +1732,16 @@ async function testPrerenderedPages() {
       const { trailingSlash, format, base } = variant;
       const name = `pages-${trailingSlash}-${format}${base.replace("/", "-")}`;
       try {
-        const directory = await buildPages(name, {
-          ADAPTER_MODE: "standalone",
-          FIXTURE_TRAILING_SLASH: trailingSlash,
-          FIXTURE_BUILD_FORMAT: format,
-          FIXTURE_BASE: base,
-        });
+        const directory = await buildPages(
+          name,
+          {
+            ADAPTER_MODE: "standalone",
+            FIXTURE_TRAILING_SLASH: trailingSlash,
+            FIXTURE_BUILD_FORMAT: format,
+            FIXTURE_BASE: base,
+          },
+          similarPublicFiles[format],
+        );
         const runner = await startRunner(
           "standalone",
           "dist/server/entry.mjs",
