@@ -813,6 +813,25 @@ async function assertCoolifyOrigin(baseUrl: string) {
   );
 }
 
+/** An invalid X-Forwarded-For entry hides only the entries before it. */
+async function assertForwardedAddress(baseUrl: string) {
+  for (const [forwarded, address] of [
+    ["x, 203.0.113.8", "203.0.113.8"],
+    ["x, 2001:db8::8, ::1", "2001:db8::8"],
+    ["203.0.113.8, x", "127.0.0.1"],
+  ] as const) {
+    const response = await fetch(`${baseUrl}/`, {
+      headers: { "x-forwarded-for": forwarded },
+    });
+    assert.equal(response.status, 200);
+    assert.equal(
+      /data-address="([^"]*)"/.exec(await response.text())?.[1],
+      address,
+      `clientAddress for X-Forwarded-For: ${forwarded}`,
+    );
+  }
+}
+
 async function assertUntrustedHostIgnored(baseUrl: string) {
   const port = Number(new URL(baseUrl).port);
   const { status, body } = await rawRequest(port, "/", {}, "evil.example");
@@ -1003,6 +1022,7 @@ async function testStandalone() {
     assert.match(home, /data-origin="https:\/\/127\.0\.0\.1:\d+"/);
     await assertCoolifyOrigin(runner.baseUrl);
     await assertUntrustedHostIgnored(runner.baseUrl);
+    await assertForwardedAddress(runner.baseUrl);
     await assertPrerenderedRouting(runner.baseUrl);
     const pixelHref = await hashedPixelHref(
       path.join(site, "relocated-dist/client"),
@@ -1623,6 +1643,24 @@ async function assertPrerenderedPages(
   }
 }
 
+/** Whatever path serves a page's file sends that page's headers. */
+async function assertPageFileHeaders(
+  baseUrl: string,
+  format: string,
+  base: string,
+) {
+  const file = format === "directory" ? "/about/index.html" : "/about.html";
+  for (const requestPath of [file, `${file}/`, "/index.html/"]) {
+    const response = await fetch(`${baseUrl}${base}${requestPath}`);
+    assert.equal(response.status, 200, `${base}${requestPath} (${format})`);
+    assert.match(await response.text(), /prerendered (?:about|home) page/);
+    assert.ok(
+      response.headers.get("content-security-policy"),
+      `${base}${requestPath} must get its CSP (${format})`,
+    );
+  }
+}
+
 async function testPrerenderedPages() {
   const variants = (["ignore", "always", "never"] as const).flatMap(
     (trailingSlash) =>
@@ -1651,6 +1689,7 @@ async function testPrerenderedPages() {
         );
         try {
           await assertPrerenderedPages(runner.baseUrl, trailingSlash, base);
+          await assertPageFileHeaders(runner.baseUrl, format, base);
         } finally {
           await runner.stop();
         }
@@ -1698,6 +1737,7 @@ async function testMiddleware() {
     assert.match(html, /data-origin="https:\/\/127\.0\.0\.1:\d+"/);
     await assertCoolifyOrigin(runner.baseUrl);
     await assertUntrustedHostIgnored(runner.baseUrl);
+    await assertForwardedAddress(runner.baseUrl);
     await assertPrerenderedRouting(runner.baseUrl);
     await assertImageLoads(runner.baseUrl, "/api/pixel.png");
     await assertImageIgnoresHost(runner.baseUrl, "/api/pixel.png");

@@ -9,3 +9,4 @@ Fixed 2026-12-22, for 1.5.2. Until then `src/serve-static.ts` looked for `index.
 - The suite missed it because the fixture's home page is on-demand and no test requested a slash path that should answer 200. `test/fixture-pages/` is now built for every `trailingSlash` and `build.format`, and with a `base`.
 - The dotfile check and the immutable `Cache-Control` look at the file being served, not at the requested path: `/_astro/` can resolve to `_astro.html`, and `/.well-known/` must not resolve to `.well-known.html` (#119).
 - A file in `dist/client` wins over an on-demand route of the same name, as in `@astrojs/node`. That covers `index.html` and `about.html` too.
+- Static headers follow the file being served too: every path that reaches a page's output file (`/about/index.html/`, `//about`) sends all headers `_headers.json` has for that page. Before 1.5.2 they followed the route the request matched, so such paths answered 200 without them.

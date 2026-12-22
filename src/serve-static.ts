@@ -197,16 +197,17 @@ async function fileResponse(
   return new Response(request.method === "HEAD" ? null : body, { headers });
 }
 
-/** The headers `_headers.json` holds for a page, by its route or output file. */
-export function staticHeadersFor(
-  headersMap: BunAppHeadersJson | undefined,
-  pathname: string,
-) {
-  const route = normalizedRoutePath(pathname);
-  return (
-    headersMap?.find((entry) => normalizedRoutePath(entry.pathname) === route)
-      ?.headers ?? []
-  );
+/**
+ * Looks up the headers `_headers.json` holds for a page by its route or its
+ * output file. Indexed once, because every static file request asks.
+ */
+export function staticHeadersLookup(headersMap: BunAppHeadersJson = []) {
+  const byRoute = new Map<string, BunAppHeadersJson[number]["headers"]>();
+  for (const { pathname, headers } of headersMap) {
+    const route = normalizedRoutePath(pathname);
+    if (!byRoute.has(route)) byRoute.set(route, headers);
+  }
+  return (pathname: string) => byRoute.get(normalizedRoutePath(pathname)) ?? [];
 }
 
 function normalizedRoutePath(value: string) {
@@ -254,14 +255,16 @@ export function createStaticHandler(
 ) {
   const client = resolveClientDir(options);
   const clientRoot = realpath(client);
+  const staticHeadersFor = staticHeadersLookup(headersMap);
 
   return async (request: Request): Promise<Response | undefined> => {
     if (request.method !== "GET" && request.method !== "HEAD") return undefined;
 
     const url = new URL(request.url);
     const urlPath = url.pathname;
-    // One decoded, normalized path decides everything below: the files looked
-    // up, with their dotfile check and immutable header, and static headers.
+    // One decoded, normalized path decides which files are looked up. The file
+    // served then decides the dotfile check, its page's static headers and the
+    // immutable header, so every path that reaches a file answers the same.
     // `urlPath` stays encoded and is only echoed into `Location`.
     const fsPath = decodePathname(app.removeBase(urlPath));
     if (fsPath === undefined) return undefined;
@@ -271,24 +274,6 @@ export function createStaticHandler(
     const isDirectory = initialPath?.stat.isDirectory() ?? false;
     const hasSlash = urlPath.endsWith("/");
     let servesPage = false;
-    const headers = new Headers();
-
-    if (headersMap?.length) {
-      const routeData = app.match(request, true);
-      // A direct request for a prerendered page's output file, such as
-      // `/docs/index.html`, serves that page even though it matches no route,
-      // or only an on-demand one such as a catch-all.
-      const isHtmlFile =
-        !routeData?.prerender &&
-        fsPath.endsWith(".html") &&
-        (initialPath?.stat.isFile() ?? false);
-      if (routeData?.prerender || isHtmlFile) {
-        // `_headers.json` keys are decoded, like the path Astro matched.
-        for (const header of staticHeadersFor(headersMap, fsPath)) {
-          headers.set(header.key, header.value);
-        }
-      }
-    }
 
     switch (app.manifest.trailingSlash) {
       case "never":
@@ -321,8 +306,8 @@ export function createStaticHandler(
 
     const pagePath = fsPath.replace(/\/$/, "");
     const candidates = servesPage
-      ? [`${pagePath}/index.html`, fsPath]
-      : [fsPath];
+      ? [`${pagePath}/index.html`, pagePath]
+      : [pagePath];
     // These formats write `/about` to `about.html`, even next to an `about/`
     // directory that holds its child pages.
     if (
@@ -336,16 +321,15 @@ export function createStaticHandler(
 
     for (const candidate of candidates) {
       if (isDotfilePath(candidate)) continue;
-      const fileHeaders = new Headers(headers);
-      if (candidate.startsWith(`/${app.manifest.assetsDir}/`)) {
-        fileHeaders.set("Cache-Control", "public, max-age=31536000, immutable");
+      const headers = new Headers();
+      // `_headers.json` keys are decoded, like the candidates.
+      for (const header of staticHeadersFor(candidate)) {
+        headers.set(header.key, header.value);
       }
-      const response = await fileResponse(
-        root,
-        candidate,
-        fileHeaders,
-        request,
-      );
+      if (candidate.startsWith(`/${app.manifest.assetsDir}/`)) {
+        headers.set("Cache-Control", "public, max-age=31536000, immutable");
+      }
+      const response = await fileResponse(root, candidate, headers, request);
       if (response) return response;
     }
     return undefined;

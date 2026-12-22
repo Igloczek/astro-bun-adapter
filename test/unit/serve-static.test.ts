@@ -8,7 +8,7 @@ import type { BaseApp } from "astro/app";
 import { createAppHandler } from "../../src/serve-app.ts";
 import { createStaticHandler } from "../../src/serve-static.ts";
 import { createStandaloneHandler } from "../../src/standalone.ts";
-import type { Options } from "../../src/types.ts";
+import type { BunAppHeadersJson, Options } from "../../src/types.ts";
 
 let client: string;
 let outside: string;
@@ -175,10 +175,10 @@ describe("static headers of a prerendered page", () => {
     },
   );
 
-  test("leaves the on-demand path of a page file to the app's headers", async () => {
+  test("a page file served for an on-demand path keeps its headers", async () => {
     const response = await get("/built");
     expect(await response?.text()).toBe("built");
-    expect(response?.headers.get("x-page")).toBeNull();
+    expect(response?.headers.get("x-page")).toBe("built");
   });
 });
 
@@ -338,22 +338,24 @@ describe("pages requested with or without a trailing slash", () => {
     format: Format,
     base = "",
     clientDir = format === "directory" ? pages : flat,
+    routeData: { prerender: boolean } | undefined = { prerender: true },
+    pageHeaders: BunAppHeadersJson = [
+      { pathname: "/", headers: [{ key: "x-page", value: "home" }] },
+      { pathname: "/about/", headers: [{ key: "x-page", value: "about" }] },
+      { pathname: "/about/team", headers: [{ key: "x-page", value: "team" }] },
+    ],
   ) {
     const app = {
       removeBase: (value: string) =>
         base && value.startsWith(base) ? value.slice(base.length) : value,
-      match: () => ({ prerender: true }),
+      match: () => routeData,
       manifest: { trailingSlash, assetsDir: "_astro", buildFormat: format },
     } as unknown as BaseApp;
     const options = {
       server: "src",
       client: clientDir,
     } as Options;
-    const staticHandler = createStaticHandler(app, options, [
-      { pathname: "/", headers: [{ key: "x-page", value: "home" }] },
-      { pathname: "/about/", headers: [{ key: "x-page", value: "about" }] },
-      { pathname: "/about/team", headers: [{ key: "x-page", value: "team" }] },
-    ]);
+    const staticHandler = createStaticHandler(app, options, pageHeaders);
     return (requestPath: string, init?: RequestInit) =>
       staticHandler(new Request(`http://localhost${base}${requestPath}`, init));
   }
@@ -443,6 +445,59 @@ describe("pages requested with or without a trailing slash", () => {
       const request = pageHandler(mode, "directory");
       for (const requestPath of ["//", "//about/"]) {
         expect(await request(requestPath)).toBeUndefined();
+      }
+    }
+  });
+
+  test("every path that serves a page's file gets all of its headers", async () => {
+    const pageHeaders = [
+      {
+        pathname: "/about",
+        headers: [
+          { key: "content-security-policy", value: "default-src 'self'" },
+          { key: "x-page", value: "about" },
+        ],
+      },
+      { pathname: "/", headers: [{ key: "x-page", value: "home" }] },
+    ];
+    for (const mode of ["ignore", "always", "never"] as const) {
+      for (const format of ["directory", "file", "preserve"] as const) {
+        for (const routeData of [
+          undefined,
+          { prerender: false },
+          { prerender: true },
+        ]) {
+          const request = pageHandler(
+            mode,
+            format,
+            "",
+            undefined,
+            routeData,
+            pageHeaders,
+          );
+          const file =
+            format === "directory" ? "/about/index.html" : "/about.html";
+          for (const requestPath of [
+            file,
+            `${file}/`,
+            `${file}//`,
+            `/${file}`,
+            ...(mode === "always" ? [] : ["//about"]),
+          ]) {
+            const response = await request(requestPath);
+            const label = `${requestPath} ${mode} ${format}`;
+            expect(await response?.text(), label).toBe("about");
+            expect(response?.headers.get("x-page"), label).toBe("about");
+            expect(
+              response?.headers.get("content-security-policy"),
+              label,
+            ).toBe("default-src 'self'");
+          }
+          const home = await request("/index.html/");
+          expect(home?.headers.get("x-page")).toBe("home");
+          const other = await request("/area/built.txt/");
+          expect(other?.headers.get("x-page")).toBeNull();
+        }
       }
     }
   });

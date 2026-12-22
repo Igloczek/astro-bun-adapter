@@ -6,6 +6,8 @@ All notable changes are documented here. This project follows Semantic Versionin
 
 ### Fixed
 
+- **An invalid entry in `X-Forwarded-For` no longer hides the client address.** With `trustedProxies` set, one entry that is not an IP address made `Astro.clientAddress` report the proxy. Entries are now read from the right, and only the first one that is not a trusted proxy has to be valid. If it isn't, `Astro.clientAddress` is still the proxy's address.
+- **Every URL that serves a prerendered page sends that page's static headers.** With `staticHeaders: true`, spellings such as `/about/index.html/` returned the page without its Content Security Policy (CSP).
 - **Prerendered pages load at URLs that end in `/`, the home page included.** With `output: "server"`, the standalone server and `astro preview` answered `404` for a prerendered home page in every `trailingSlash` mode, and for any other prerendered page requested with a trailing slash, such as `/about/`. With `trailingSlash: "always"`, that was every prerendered page.
 - **Prerendered pages with child pages load in the `file` and `preserve` build formats.** `/about` answered `404` when the build wrote both `about.html` and an `about/` directory.
 - **Prerendered 404 and 500 pages keep their Content Security Policy (CSP) when they answer for another path.** With `staticHeaders: true`, the standalone server sent the CSP of a prerendered `404` or `500` page only when that page was requested directly. An unknown URL, or a route that throws, got the page without it. `@astrojs/node` 11.2.2 fixes the same bug.

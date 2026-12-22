@@ -29,6 +29,38 @@ describe("trusted proxies", () => {
     ).toBe("203.0.113.8");
   });
 
+  const proxies = ["10.0.0.1", "10.0.0.2", "fd00::2"];
+
+  test.each([
+    ["an invalid entry further left", "x, 203.0.113.8", "203.0.113.8"],
+    ["an empty entry further left", ", 203.0.113.8", "203.0.113.8"],
+    [
+      "several trusted hops",
+      "x, 203.0.113.8, fd00::2, 10.0.0.2",
+      "203.0.113.8",
+    ],
+    ["an IPv6 client", "x, 2001:db8::8, fd00::2", "2001:db8::8"],
+    ["an invalid last entry", "203.0.113.8, x", "10.0.0.1"],
+    ["an empty last entry", "203.0.113.8,", "10.0.0.1"],
+    [
+      "an invalid entry before a trusted hop",
+      "203.0.113.8, x, 10.0.0.2",
+      "10.0.0.1",
+    ],
+    [
+      "an empty entry before a trusted hop",
+      "203.0.113.8, , 10.0.0.2",
+      "10.0.0.1",
+    ],
+    ["only trusted entries", "10.0.0.2, fd00::2, 10.0.0.1", "10.0.0.1"],
+    ["an empty header", "", "10.0.0.1"],
+  ])("resolves the client address with %s", (_, forwarded, expected) => {
+    const request = new Request("https://example.com", {
+      headers: { "x-forwarded-for": forwarded },
+    });
+    expect(resolveClientAddress(request, "10.0.0.1", proxies)).toBe(expected);
+  });
+
   test("falls back to the peer when the forwarding chain is malformed", () => {
     const request = new Request("https://example.com", {
       headers: { "x-forwarded-for": "not-an-ip" },
