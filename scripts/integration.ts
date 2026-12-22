@@ -1692,6 +1692,7 @@ async function testPrerenderedPages() {
       const name = `pages-${trailingSlash}-${format}${base.replace("/", "-")}`;
       try {
         const directory = await buildPages(name, {
+          ADAPTER_MODE: "standalone",
           FIXTURE_TRAILING_SLASH: trailingSlash,
           FIXTURE_BUILD_FORMAT: format,
           FIXTURE_BASE: base,
