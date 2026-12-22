@@ -1627,6 +1627,7 @@ async function assertPrerenderedPages(
   for (const [route, body, policy] of [
     ["", /prerendered home page/, "home"],
     ["/nested", /prerendered nested page/, "nested"],
+    ["/nested/index", /prerendered nestedindex page/, "nestedindex"],
     ["/about", /prerendered about page/, "about"],
     ["/about/team", /prerendered team page/, "team"],
     ["/area/built", /prerendered built page/, "built"],

@@ -544,6 +544,92 @@ describe("pages requested with or without a trailing slash", () => {
     }
   });
 
+  test("a page next to a child page named index gets its own file and headers", async () => {
+    const outputs = {
+      directory: {
+        "nested/index.html": "/nested",
+        "nested/index/index.html": "/nested/index",
+        "topic/index.html": "/topic",
+        "topic/index/index.html": "/topic/index",
+      },
+      file: {
+        "nested.html": "/nested",
+        "nested/index.html": "/nested/index",
+        "topic.html": "/topic",
+        "topic/index.html": "/topic/index",
+      },
+      // Built from nested/index.astro, nested/index/index.astro, topic.astro
+      // and topic/[slug].astro.
+      preserve: {
+        "nested/index.html": "/nested",
+        "nested/index/index.html": "/nested/index",
+        "topic.html": "/topic",
+        "topic/index.html": "/topic/index",
+      },
+    };
+    const pageHeaders = [
+      "/nested/index",
+      "/nested",
+      "/topic/index",
+      "/topic",
+    ].map((pathname) => ({
+      pathname,
+      headers: [{ key: "x-page", value: pathname }],
+    }));
+    for (const format of ["directory", "file", "preserve"] as const) {
+      const files: Record<string, string> = outputs[format];
+      const directory = await write(path.join(outside, `index-${format}`), {
+        ...files,
+        "topic/public.html": "/none",
+      });
+      const request = pageHandler(
+        "ignore",
+        format,
+        "",
+        directory,
+        undefined,
+        pageHeaders,
+      );
+      const requests = Object.entries(files).flatMap(([file, page]) => [
+        [`/${file}`, page],
+        [page, page],
+        [`${page}/`, page],
+      ]);
+      for (const [requestPath, page] of requests) {
+        const response = await request(requestPath!);
+        const label = `${requestPath} ${format}`;
+        expect(await response?.text(), label).toBe(page);
+        expect(response?.headers.get("x-page"), label).toBe(page);
+      }
+      const other = await request("/topic/public.html");
+      expect(other?.headers.get("x-page")).toBeNull();
+    }
+  });
+
+  test("a public file gets no headers of a page with a similar name", async () => {
+    const directory = await write(path.join(outside, "public-file"), {
+      "pub/index.html": "page",
+      "pub.html": "public",
+      "404.html": "not found",
+    });
+    const request = pageHandler(
+      "ignore",
+      "directory",
+      "",
+      directory,
+      undefined,
+      [
+        { pathname: "/pub", headers: [{ key: "x-page", value: "pub" }] },
+        { pathname: "/404", headers: [{ key: "x-page", value: "404" }] },
+      ],
+    );
+    const headerOf = async (requestPath: string) =>
+      (await request(requestPath))?.headers.get("x-page");
+    expect(await headerOf("/pub")).toBe("pub");
+    expect(await headerOf("/pub.html")).toBeNull();
+    expect(await headerOf("/404.html")).toBe("404");
+  });
+
   test("judges the file it serves, not the path requested", async () => {
     const directory = await write(path.join(outside, "siblings"), {
       ".well-known/security.txt": "contact",

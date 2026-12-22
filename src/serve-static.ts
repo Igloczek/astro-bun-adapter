@@ -203,37 +203,51 @@ function writesFlatPages(app: BaseApp) {
   return buildFormat === "file" || buildFormat === "preserve";
 }
 
+// Astro writes these to `404.html` even with `build.format: "directory"`.
+const STATUS_PAGES = new Set(["/404", "/500", "/3xx"]);
+
 /**
- * Looks up the headers `_headers.json` holds for the page written to a file of
- * the client output. Indexed once, because every static file request asks.
+ * Finds the headers `_headers.json` holds for the page a file of the client
+ * output was built from. Keys are indexed once and matched as written: a route
+ * can itself end in `.html` or `/index`.
  */
 export function staticHeadersLookup(
   app: BaseApp,
+  client: string,
   headersMap: BunAppHeadersJson | undefined,
 ) {
-  if (!headersMap?.length) return () => [];
-
   const byRoute = new Map(
-    headersMap.map(({ pathname, headers }) => [
+    headersMap?.map(({ pathname, headers }) => [
       prependForwardSlash(pathname).replace(/(?<=.)\/$/, ""),
       headers,
     ]),
   );
-  const flatPages = writesFlatPages(app);
+  const { buildFormat } = app.manifest;
 
-  return (file: string) => {
+  const routeOf = async (file: string): Promise<string | undefined> => {
+    if (file === "/index.html") return "/";
+    const flat = file.slice(0, -".html".length);
     const index = file.endsWith("/index.html")
-      ? file.slice(0, -"/index.html".length) || "/"
+      ? file.slice(0, -"/index.html".length)
       : undefined;
-    const flat = file.endsWith(".html")
-      ? file.slice(0, -".html".length)
-      : undefined;
-    // A route can end in `.html` too: `/old.html` is written to
-    // `old.html/index.html` or `old.html.html`. So the build format's own
-    // spelling comes first. Every format writes `/404` to `404.html`.
-    const routes = flatPages ? [flat, index, file] : [index, file, flat];
-    const route = routes.find((value) => value && byRoute.has(value));
-    return (route && byRoute.get(route)) || [];
+
+    if (buildFormat === "file") return flat;
+    if (buildFormat !== "preserve") {
+      return index ?? (STATUS_PAGES.has(flat) ? flat : undefined);
+    }
+    if (!index || !byRoute.has(index)) return flat;
+    // `a/index.html` is the page `/a` from `a/index.astro`, unless `/a` has a
+    // file of its own: then it is the page `/a/index` from `a/[slug].astro`.
+    const ownFile = `${index}.html`;
+    const hasOwnFile =
+      (await Bun.file(path.join(client, ownFile)).exists()) &&
+      (await routeOf(ownFile)) === index;
+    return hasOwnFile ? flat : index;
+  };
+
+  return async (file: string) => {
+    if (byRoute.size === 0 || !file.endsWith(".html")) return [];
+    return byRoute.get((await routeOf(file)) ?? "") ?? [];
   };
 }
 
@@ -272,7 +286,7 @@ export function createStaticHandler(
   const client = resolveClientDir(options);
   const clientRoot = realpath(client);
   const flatPages = writesFlatPages(app);
-  const staticHeadersFor = staticHeadersLookup(app, headersMap);
+  const staticHeadersFor = staticHeadersLookup(app, client, headersMap);
 
   return async (request: Request): Promise<Response | undefined> => {
     if (request.method !== "GET" && request.method !== "HEAD") return undefined;
@@ -322,19 +336,25 @@ export function createStaticHandler(
     if (hasSlash && urlPath.includes("//")) servesPage = false;
 
     const pagePath = fsPath.replace(/\/$/, "");
+    const htmlFile = flatPages && pagePath ? [`${pagePath}.html`] : [];
+    const indexFile = `${pagePath}/index.html`;
+    // `about.html` can sit next to an `about/` directory of child pages, whose
+    // `index.html` is then the page `/about/index`. But with "preserve",
+    // `about/index.html` is usually the page `/about`, not `/about/index`.
+    const indexFirst =
+      app.manifest.buildFormat === "preserve" && pagePath.endsWith("/index");
+    const pageFiles = indexFirst
+      ? [indexFile, ...htmlFile]
+      : [...htmlFile, indexFile];
     const candidates = servesPage
-      ? [`${pagePath}/index.html`, pagePath]
-      : [pagePath];
-    // `about.html` can sit next to an `about/` directory of child pages.
-    if (flatPages && pagePath && (servesPage || !hasSlash)) {
-      candidates.push(`${pagePath}.html`);
-    }
+      ? [...pageFiles, pagePath]
+      : [pagePath, ...(hasSlash ? [] : htmlFile)];
 
     for (const candidate of candidates) {
       if (isDotfilePath(candidate)) continue;
       const headers = new Headers();
       // `_headers.json` keys are decoded, like the candidates.
-      for (const header of staticHeadersFor(candidate)) {
+      for (const header of await staticHeadersFor(candidate)) {
         headers.set(header.key, header.value);
       }
       if (candidate.startsWith(`/${app.manifest.assetsDir}/`)) {
