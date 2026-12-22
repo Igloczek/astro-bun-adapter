@@ -122,7 +122,7 @@ async function readErrorPageFromDisk(
       const headers = new Headers({
         "Content-Type": "text/html; charset=utf-8",
       });
-      for (const header of staticHeadersFor(`/${status}`)) {
+      for (const header of staticHeadersFor(`/${filePath}`)) {
         headers.set(header.key, header.value);
       }
       return new Response(file, { headers });
@@ -146,7 +146,7 @@ export function createAppHandler(
   headersMap?: BunAppHeadersJson,
 ): RequestHandler {
   const client = resolveClientDir(options);
-  const staticHeadersFor = staticHeadersLookup(headersMap);
+  const staticHeadersFor = staticHeadersLookup(app, headersMap);
   const fallbackServerPort = defaultServerPort(options.port);
 
   const prerenderedErrorPageFetch = async (url: URL | RequestInfo) => {

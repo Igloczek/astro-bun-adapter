@@ -61,7 +61,7 @@ function handler(trailingSlash: TrailingSlash = "ignore") {
     const app = {
       removeBase: (value: string) => value,
       // `/built` stands for a prerendered page that an on-demand catch-all
-      // also matches: only its index.html file gets its headers.
+      // also matches: the page's file is served, with its headers.
       match: (request: Request) =>
         prerendered.has(decodeURI(new URL(request.url).pathname))
           ? { prerender: true }
@@ -498,6 +498,48 @@ describe("pages requested with or without a trailing slash", () => {
           const other = await request("/area/built.txt/");
           expect(other?.headers.get("x-page")).toBeNull();
         }
+      }
+    }
+  });
+
+  test("a page whose route ends in .html gets its own headers", async () => {
+    const pageHeaders = ["/bar.html", "/bar", "/a/index.html"].map(
+      (pathname) => ({
+        pathname,
+        headers: [{ key: "x-page", value: pathname }],
+      }),
+    );
+    for (const format of ["directory", "file", "preserve"] as const) {
+      const suffix = format === "directory" ? "/index.html" : ".html";
+      const directory = await write(path.join(outside, `html-${format}`), {
+        [`bar${suffix}`]: "/bar",
+        [`bar.html${suffix}`]: "/bar.html",
+        [`a/index.html${suffix}`]: "/a/index.html",
+      });
+      const request = pageHandler(
+        "ignore",
+        format,
+        "",
+        directory,
+        undefined,
+        pageHeaders,
+      );
+      for (const requestPath of [
+        "/bar",
+        "/bar/",
+        `/bar${suffix}`,
+        "/bar.html/",
+        `/bar.html${suffix}`,
+        "/a/index.html",
+        `/a/index.html${suffix}`,
+      ]) {
+        const response = await request(requestPath);
+        const page = await response?.text();
+        expect(page, `${requestPath} ${format}`).toBeString();
+        expect(
+          response?.headers.get("x-page"),
+          `${requestPath} ${format}`,
+        ).toBe(page);
       }
     }
   });

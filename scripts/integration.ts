@@ -1604,6 +1604,16 @@ async function buildPages(name: string, environment: Record<string, string>) {
   return directory;
 }
 
+/** Every page of test/fixture-pages allows a script host of its own. */
+function assertPagePolicy(response: Response, policy: string, label: string) {
+  const csp = response.headers.get("content-security-policy") ?? "";
+  assert.deepEqual(
+    csp.match(/https:\/\/\w+\.example\.com/g),
+    [`https://${policy}.example.com`],
+    `${label} must get its own page's CSP`,
+  );
+}
+
 /**
  * Prerendered pages answer at every spelling `trailingSlash` allows, the home
  * page included, whatever file `build.format` writes them to.
@@ -1614,13 +1624,14 @@ async function assertPrerenderedPages(
   base = "",
 ) {
   const label = `trailingSlash ${trailingSlash}, base "${base}"`;
-  for (const [route, body] of [
-    ["", /prerendered home page/],
-    ["/nested", /prerendered nested page/],
-    ["/about", /prerendered about page/],
-    ["/about/team", /prerendered team page/],
-    ["/area/built", /prerendered built page/],
-    ["/area", /on-demand area page/],
+  for (const [route, body, policy] of [
+    ["", /prerendered home page/, "home"],
+    ["/nested", /prerendered nested page/, "nested"],
+    ["/about", /prerendered about page/, "about"],
+    ["/about/team", /prerendered team page/, "team"],
+    ["/area/built", /prerendered built page/, "built"],
+    ["/area", /on-demand area page/, "area"],
+    ["/legacy/old.html", /prerendered old page/, "old"],
   ] as const) {
     const plain = `${base}${route}`;
     const spellings = {
@@ -1633,10 +1644,7 @@ async function assertPrerenderedPages(
       let response = await fetch(url, { redirect: "manual" });
       assert.equal(response.status, 200, `${spelling} with ${label}`);
       assert.match(await response.text(), body, `${spelling} with ${label}`);
-      assert.ok(
-        response.headers.get("content-security-policy"),
-        `${spelling} must get its CSP with ${label}`,
-      );
+      assertPagePolicy(response, policy, `${spelling} with ${label}`);
       response = await fetch(url, { method: "HEAD", redirect: "manual" });
       assert.equal(response.status, 200, `HEAD ${spelling} with ${label}`);
     }
@@ -1649,15 +1657,21 @@ async function assertPageFileHeaders(
   format: string,
   base: string,
 ) {
-  const file = format === "directory" ? "/about/index.html" : "/about.html";
-  for (const requestPath of [file, `${file}/`, "/index.html/"]) {
+  const suffix = format === "directory" ? "/index.html" : ".html";
+  for (const [requestPath, policy] of [
+    [`/about${suffix}`, "about"],
+    [`/about${suffix}/`, "about"],
+    [`/legacy/old.html${suffix}`, "old"],
+    [`/legacy/old.html${suffix}/`, "old"],
+    ["/index.html/", "home"],
+  ] as const) {
     const response = await fetch(`${baseUrl}${base}${requestPath}`);
     assert.equal(response.status, 200, `${base}${requestPath} (${format})`);
-    assert.match(await response.text(), /prerendered (?:about|home) page/);
     assert.ok(
-      response.headers.get("content-security-policy"),
-      `${base}${requestPath} must get its CSP (${format})`,
+      (await response.text()).includes(`prerendered ${policy} page`),
+      requestPath,
     );
+    assertPagePolicy(response, policy, `${base}${requestPath} (${format})`);
   }
 }
 

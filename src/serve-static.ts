@@ -197,28 +197,44 @@ async function fileResponse(
   return new Response(request.method === "HEAD" ? null : body, { headers });
 }
 
-/**
- * Looks up the headers `_headers.json` holds for a page by its route or its
- * output file. Indexed once, because every static file request asks.
- */
-export function staticHeadersLookup(headersMap: BunAppHeadersJson = []) {
-  const byRoute = new Map<string, BunAppHeadersJson[number]["headers"]>();
-  for (const { pathname, headers } of headersMap) {
-    const route = normalizedRoutePath(pathname);
-    if (!byRoute.has(route)) byRoute.set(route, headers);
-  }
-  return (pathname: string) => byRoute.get(normalizedRoutePath(pathname)) ?? [];
+/** These formats write the page `/about` to `about.html`. */
+function writesFlatPages(app: BaseApp) {
+  const { buildFormat } = app.manifest;
+  return buildFormat === "file" || buildFormat === "preserve";
 }
 
-function normalizedRoutePath(value: string) {
-  let normalized = path.posix.normalize(prependForwardSlash(value));
-  if (normalized.endsWith("/index.html"))
-    normalized = normalized.slice(0, -11) || "/";
-  else if (normalized.endsWith(".html"))
-    normalized = normalized.slice(0, -5) || "/";
-  if (normalized.length > 1 && normalized.endsWith("/"))
-    normalized = normalized.slice(0, -1);
-  return normalized;
+/**
+ * Looks up the headers `_headers.json` holds for the page written to a file of
+ * the client output. Indexed once, because every static file request asks.
+ */
+export function staticHeadersLookup(
+  app: BaseApp,
+  headersMap: BunAppHeadersJson | undefined,
+) {
+  if (!headersMap?.length) return () => [];
+
+  const byRoute = new Map(
+    headersMap.map(({ pathname, headers }) => [
+      prependForwardSlash(pathname).replace(/(?<=.)\/$/, ""),
+      headers,
+    ]),
+  );
+  const flatPages = writesFlatPages(app);
+
+  return (file: string) => {
+    const index = file.endsWith("/index.html")
+      ? file.slice(0, -"/index.html".length) || "/"
+      : undefined;
+    const flat = file.endsWith(".html")
+      ? file.slice(0, -".html".length)
+      : undefined;
+    // A route can end in `.html` too: `/old.html` is written to
+    // `old.html/index.html` or `old.html.html`. So the build format's own
+    // spelling comes first. Every format writes `/404` to `404.html`.
+    const routes = flatPages ? [flat, index, file] : [index, file, flat];
+    const route = routes.find((value) => value && byRoute.has(value));
+    return (route && byRoute.get(route)) || [];
+  };
 }
 
 function isDotfilePath(value: string) {
@@ -255,7 +271,8 @@ export function createStaticHandler(
 ) {
   const client = resolveClientDir(options);
   const clientRoot = realpath(client);
-  const staticHeadersFor = staticHeadersLookup(headersMap);
+  const flatPages = writesFlatPages(app);
+  const staticHeadersFor = staticHeadersLookup(app, headersMap);
 
   return async (request: Request): Promise<Response | undefined> => {
     if (request.method !== "GET" && request.method !== "HEAD") return undefined;
@@ -308,14 +325,8 @@ export function createStaticHandler(
     const candidates = servesPage
       ? [`${pagePath}/index.html`, pagePath]
       : [pagePath];
-    // These formats write `/about` to `about.html`, even next to an `about/`
-    // directory that holds its child pages.
-    if (
-      (app.manifest.buildFormat === "file" ||
-        app.manifest.buildFormat === "preserve") &&
-      pagePath &&
-      (servesPage || !hasSlash)
-    ) {
+    // `about.html` can sit next to an `about/` directory of child pages.
+    if (flatPages && pagePath && (servesPage || !hasSlash)) {
       candidates.push(`${pagePath}.html`);
     }
 
