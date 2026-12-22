@@ -1,0 +1,13 @@
+---
+export const prerender = true;
+Astro.csp?.insertScriptResource("https://nestedindex.example.com");
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>prerendered nestedindex</title>
+  </head>
+  <body>prerendered nestedindex page</body>
+</html>

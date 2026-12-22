@@ -2,13 +2,15 @@
 
 All notable changes are documented here. This project follows Semantic Versioning.
 
-## Unreleased
+## 1.5.2 - 2026-12-22
 
 ### Fixed
 
+- **An invalid entry in `X-Forwarded-For` no longer hides the client address.** With `trustedProxies` set, one entry that is not an IP address made `Astro.clientAddress` report the proxy. Entries are now read from the right, and only the first one that is not a trusted proxy has to be valid. If it isn't, `Astro.clientAddress` is still the proxy's address.
+- **Every URL that serves a prerendered page sends that page's static headers.** With `staticHeaders: true`, spellings such as `/about/index.html/` returned the page without its Content Security Policy (CSP), and pages with similar names, such as `/old` and `/old.html`, could get each other's. Prerendered endpoints such as `/data.json` now send theirs too.
 - **Prerendered pages load at URLs that end in `/`, the home page included.** With `output: "server"`, the standalone server and `astro preview` answered `404` for a prerendered home page in every `trailingSlash` mode, and for any other prerendered page requested with a trailing slash, such as `/about/`. With `trailingSlash: "always"`, that was every prerendered page.
-- **Prerendered pages with child pages load in the `file` and `preserve` build formats.** `/about` answered `404` when the build wrote both `about.html` and an `about/` directory.
-- **Prerendered 404 and 500 pages keep their Content Security Policy (CSP) when they answer for another path.** With `staticHeaders: true`, the standalone server sent the CSP of a prerendered `404` or `500` page only when that page was requested directly. An unknown URL, or a route that throws, got the page without it. `@astrojs/node` 11.2.2 fixes the same bug.
+- **Prerendered pages with child pages load in the `file` and `preserve` build formats.** `/about` answered `404` when the build wrote both `about.html` and an `about/` directory. If that directory held an `index.html`, from a page `/about/index` or a public file, `/about` showed that file instead.
+- **Prerendered 404 and 500 pages keep their Content Security Policy (CSP) when they answer for another path.** With `staticHeaders: true`, the standalone server sent the CSP of a prerendered `404` or `500` page only when that page was requested directly. An unknown URL, or a route that throws, got the page without it.
 - **A failed range request for a built asset is no longer marked as cacheable for a year.** A `416 Range Not Satisfiable` response for a file under `_astro/` carried the asset's `immutable` `Cache-Control` header.
 
 ## 1.5.1 - 2026-12-17

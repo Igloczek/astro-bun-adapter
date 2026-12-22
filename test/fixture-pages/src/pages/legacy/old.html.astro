@@ -1,0 +1,13 @@
+---
+export const prerender = true;
+Astro.csp?.insertScriptResource("https://old.example.com");
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>prerendered old</title>
+  </head>
+  <body>prerendered old page</body>
+</html>

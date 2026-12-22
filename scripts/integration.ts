@@ -813,6 +813,25 @@ async function assertCoolifyOrigin(baseUrl: string) {
   );
 }
 
+/** An invalid X-Forwarded-For entry hides only the entries before it. */
+async function assertForwardedAddress(baseUrl: string) {
+  for (const [forwarded, address] of [
+    ["x, 203.0.113.8", "203.0.113.8"],
+    ["x, 2001:db8::8, ::1", "2001:db8::8"],
+    ["203.0.113.8, x", "127.0.0.1"],
+  ] as const) {
+    const response = await fetch(`${baseUrl}/`, {
+      headers: { "x-forwarded-for": forwarded },
+    });
+    assert.equal(response.status, 200);
+    assert.equal(
+      /data-address="([^"]*)"/.exec(await response.text())?.[1],
+      address,
+      `clientAddress for X-Forwarded-For: ${forwarded}`,
+    );
+  }
+}
+
 async function assertUntrustedHostIgnored(baseUrl: string) {
   const port = Number(new URL(baseUrl).port);
   const { status, body } = await rawRequest(port, "/", {}, "evil.example");
@@ -1003,6 +1022,7 @@ async function testStandalone() {
     assert.match(home, /data-origin="https:\/\/127\.0\.0\.1:\d+"/);
     await assertCoolifyOrigin(runner.baseUrl);
     await assertUntrustedHostIgnored(runner.baseUrl);
+    await assertForwardedAddress(runner.baseUrl);
     await assertPrerenderedRouting(runner.baseUrl);
     const pixelHref = await hashedPixelHref(
       path.join(site, "relocated-dist/client"),
@@ -1562,11 +1582,29 @@ async function testImageNapiAndCollectionStorage() {
   }
 }
 
+/** Each path in `_headers.json` names the file Astro wrote it to. */
+async function assertRecordedFiles(dist: string) {
+  const headers = JSON.parse(
+    await readFile(path.join(dist, "_headers.json"), "utf8"),
+  ) as { pathname: string; file: string }[];
+  assert.ok(headers.length > 0, "Astro did not emit static CSP headers");
+  for (const { pathname, file } of headers) {
+    assert.ok(
+      await Bun.file(path.join(dist, "client", file)).exists(),
+      `${pathname} was not written to ${file}`,
+    );
+  }
+}
+
 /**
  * Builds a copy of test/fixture-pages in its own directory, so that builds
  * can run side by side.
  */
-async function buildPages(name: string, environment: Record<string, string>) {
+async function buildPages(
+  name: string,
+  environment: Record<string, string>,
+  publicFiles: readonly string[],
+) {
   const directory = path.join(temporary, name);
   await cp(path.join(root, "test/fixture-pages"), directory, {
     recursive: true,
@@ -1575,13 +1613,40 @@ async function buildPages(name: string, environment: Record<string, string>) {
     path.join(directory, "package.json"),
     JSON.stringify({ private: true, type: "module" }),
   );
+  for (const file of publicFiles) {
+    const target = path.join(directory, "public", file);
+    await mkdir(path.dirname(target), { recursive: true });
+    await writeFile(target, "public file");
+  }
   await linkModules(path.join(directory, "node_modules"));
   await run(
     ["bun", path.join(site, "node_modules/astro/bin/astro.mjs"), "build"],
     directory,
     environment,
   );
+  await assertRecordedFiles(path.join(directory, "dist"));
   return directory;
+}
+
+/**
+ * Public files named like the pages `pub/index.astro`, `man.astro` and `/amb/r`
+ * from `amb/[...rest].astro`, at the paths where the format does not write
+ * those pages.
+ */
+const similarPublicFiles = {
+  directory: ["pub.html", "man.html"],
+  file: ["pub/index.html", "man/index.html", "amb/r/index.html"],
+  preserve: ["pub.html", "man/index.html", "amb/r/index.html"],
+} as const;
+
+/** Every page of test/fixture-pages allows a script host of its own. */
+function assertPagePolicy(response: Response, policy: string, label: string) {
+  const csp = response.headers.get("content-security-policy") ?? "";
+  assert.deepEqual(
+    csp.match(/https:\/\/\w+\.example\.com/g),
+    [`https://${policy}.example.com`],
+    `${label} must get its own page's CSP`,
+  );
 }
 
 /**
@@ -1594,13 +1659,18 @@ async function assertPrerenderedPages(
   base = "",
 ) {
   const label = `trailingSlash ${trailingSlash}, base "${base}"`;
-  for (const [route, body] of [
-    ["", /prerendered home page/],
-    ["/nested", /prerendered nested page/],
-    ["/about", /prerendered about page/],
-    ["/about/team", /prerendered team page/],
-    ["/area/built", /prerendered built page/],
-    ["/area", /on-demand area page/],
+  for (const [route, body, policy] of [
+    ["", /prerendered home page/, "home"],
+    ["/nested", /prerendered nested page/, "nested"],
+    ["/nested/index", /prerendered nestedindex page/, "nestedindex"],
+    ["/about", /prerendered about page/, "about"],
+    ["/about/team", /prerendered team page/, "team"],
+    ["/area/built", /prerendered built page/, "built"],
+    ["/area", /on-demand area page/, "area"],
+    ["/legacy/old.html", /prerendered old page/, "old"],
+    ["/pub", /prerendered pub page/, "pub"],
+    ["/man", /prerendered man page/, "man"],
+    ["/en", /prerendered lang page/, "lang"],
   ] as const) {
     const plain = `${base}${route}`;
     const spellings = {
@@ -1613,25 +1683,66 @@ async function assertPrerenderedPages(
       let response = await fetch(url, { redirect: "manual" });
       assert.equal(response.status, 200, `${spelling} with ${label}`);
       assert.match(await response.text(), body, `${spelling} with ${label}`);
-      assert.ok(
-        response.headers.get("content-security-policy"),
-        `${spelling} must get its CSP with ${label}`,
-      );
+      assertPagePolicy(response, policy, `${spelling} with ${label}`);
       response = await fetch(url, { method: "HEAD", redirect: "manual" });
       assert.equal(response.status, 200, `HEAD ${spelling} with ${label}`);
     }
   }
 }
 
+/** Whatever path serves a page's file sends that page's headers. */
+async function assertPageFileHeaders(
+  baseUrl: string,
+  format: keyof typeof similarPublicFiles,
+  base: string,
+) {
+  const suffix = format === "directory" ? "/index.html" : ".html";
+  for (const [requestPath, policy] of [
+    [`/about${suffix}`, "about"],
+    [`/about${suffix}/`, "about"],
+    [`/legacy/old.html${suffix}`, "old"],
+    [`/legacy/old.html${suffix}/`, "old"],
+    ["/index.html/", "home"],
+    [`/amb/r${suffix}`, "amb"],
+  ] as const) {
+    const response = await fetch(`${baseUrl}${base}${requestPath}`);
+    assert.equal(response.status, 200, `${base}${requestPath} (${format})`);
+    assert.ok(
+      (await response.text()).includes(`prerendered ${policy} page`),
+      requestPath,
+    );
+    assertPagePolicy(response, policy, `${base}${requestPath} (${format})`);
+  }
+  for (const [requestPath, policy] of [
+    ["/widget.html", "widget"],
+    ["/data.json", "data"],
+  ] as const) {
+    const response = await fetch(`${baseUrl}${base}${requestPath}`);
+    assert.equal(response.status, 200, `${base}${requestPath} (${format})`);
+    assertPagePolicy(response, policy, `${base}${requestPath} (${format})`);
+  }
+  for (const file of similarPublicFiles[format]) {
+    const response = await fetch(`${baseUrl}${base}/${file}`);
+    assert.equal(await response.text(), "public file", `${file} (${format})`);
+    assert.equal(
+      response.headers.get("content-security-policy"),
+      null,
+      `${file} (${format}) must get no page's CSP`,
+    );
+  }
+}
+
 async function testPrerenderedPages() {
   const variants = (["ignore", "always", "never"] as const).flatMap(
     (trailingSlash) =>
-      [
-        { format: "directory", base: "" },
-        { format: "directory", base: "/docs" },
-        { format: "file", base: "" },
-        { format: "preserve", base: "" },
-      ].map((variant) => ({ ...variant, trailingSlash })),
+      (
+        [
+          { format: "directory", base: "" },
+          { format: "directory", base: "/docs" },
+          { format: "file", base: "" },
+          { format: "preserve", base: "" },
+        ] as const
+      ).map((variant) => ({ ...variant, trailingSlash })),
   );
   const failures: unknown[] = [];
   const testNext = async () => {
@@ -1639,11 +1750,16 @@ async function testPrerenderedPages() {
       const { trailingSlash, format, base } = variant;
       const name = `pages-${trailingSlash}-${format}${base.replace("/", "-")}`;
       try {
-        const directory = await buildPages(name, {
-          FIXTURE_TRAILING_SLASH: trailingSlash,
-          FIXTURE_BUILD_FORMAT: format,
-          FIXTURE_BASE: base,
-        });
+        const directory = await buildPages(
+          name,
+          {
+            ADAPTER_MODE: "standalone",
+            FIXTURE_TRAILING_SLASH: trailingSlash,
+            FIXTURE_BUILD_FORMAT: format,
+            FIXTURE_BASE: base,
+          },
+          similarPublicFiles[format],
+        );
         const runner = await startRunner(
           "standalone",
           "dist/server/entry.mjs",
@@ -1651,6 +1767,7 @@ async function testPrerenderedPages() {
         );
         try {
           await assertPrerenderedPages(runner.baseUrl, trailingSlash, base);
+          await assertPageFileHeaders(runner.baseUrl, format, base);
         } finally {
           await runner.stop();
         }
@@ -1698,6 +1815,7 @@ async function testMiddleware() {
     assert.match(html, /data-origin="https:\/\/127\.0\.0\.1:\d+"/);
     await assertCoolifyOrigin(runner.baseUrl);
     await assertUntrustedHostIgnored(runner.baseUrl);
+    await assertForwardedAddress(runner.baseUrl);
     await assertPrerenderedRouting(runner.baseUrl);
     await assertImageLoads(runner.baseUrl, "/api/pixel.png");
     await assertImageIgnoresHost(runner.baseUrl, "/api/pixel.png");
@@ -1764,10 +1882,7 @@ try {
   await testPrerenderedPages();
 
   await run(["bunx", "astro", "build"], site, { ADAPTER_MODE: "standalone" });
-  const headers = JSON.parse(
-    await readFile(path.join(site, "dist/_headers.json"), "utf8"),
-  ) as unknown[];
-  assert.ok(headers.length > 0, "Astro did not emit static CSP headers");
+  await assertRecordedFiles(path.join(site, "dist"));
   await testStandalone();
   await testPortableOutput();
 

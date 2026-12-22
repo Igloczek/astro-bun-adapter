@@ -1,0 +1,14 @@
+---
+export const prerender = true;
+export const getStaticPaths = () => [{ params: { id: "x" } }];
+Astro.csp?.insertScriptResource("https://ambx.example.com");
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>prerendered ambx</title>
+  </head>
+  <body>prerendered ambx page</body>
+</html>

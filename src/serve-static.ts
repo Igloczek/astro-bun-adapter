@@ -4,7 +4,7 @@ import path from "node:path";
 import type { BaseApp } from "astro/app";
 
 import { resolveClientDir } from "./shared.js";
-import type { BunAppHeadersJson, Options } from "./types.js";
+import type { Options, StaticHeaders } from "./types.js";
 
 function prependForwardSlash(value: string) {
   return value.startsWith("/") ? value : `/${value}`;
@@ -197,27 +197,49 @@ async function fileResponse(
   return new Response(request.method === "HEAD" ? null : body, { headers });
 }
 
-/** The headers `_headers.json` holds for a page, by its route or output file. */
-export function staticHeadersFor(
-  headersMap: BunAppHeadersJson | undefined,
-  pathname: string,
-) {
-  const route = normalizedRoutePath(pathname);
-  return (
-    headersMap?.find((entry) => normalizedRoutePath(entry.pathname) === route)
-      ?.headers ?? []
-  );
+/** These formats write the page `/about` to `about.html`. */
+function writesFlatPages(app: BaseApp) {
+  const { buildFormat } = app.manifest;
+  return buildFormat === "file" || buildFormat === "preserve";
 }
 
-function normalizedRoutePath(value: string) {
-  let normalized = path.posix.normalize(prependForwardSlash(value));
-  if (normalized.endsWith("/index.html"))
-    normalized = normalized.slice(0, -11) || "/";
-  else if (normalized.endsWith(".html"))
-    normalized = normalized.slice(0, -5) || "/";
-  if (normalized.length > 1 && normalized.endsWith("/"))
-    normalized = normalized.slice(0, -1);
-  return normalized;
+/**
+ * Lists the files that can hold the page at a path, in the order to try them.
+ * With "file" and "preserve" both `about.html` and `about/index.html` can
+ * exist, and one can be another page or a public file. "preserve" writes
+ * `about/index.astro` to `about/index.html` and other pages to `about.html`.
+ */
+function pageFilesLookup(app: BaseApp) {
+  const { buildFormat, routes } = app.manifest;
+  const pageRoutes = routes
+    .flatMap(({ routeData }) => [routeData, ...routeData.fallbackRoutes])
+    .filter(({ prerender, type }) => prerender && type !== "endpoint");
+
+  return (page: string) => {
+    const index = `${page}/index.html`;
+    if (!writesFlatPages(app) || !page) return [index];
+    const flat = `${page}.html`;
+    // Astro writes a literal `?` or `#` of a route encoded in its pattern.
+    const pathname = page.replaceAll("?", "%3F").replaceAll("#", "%23");
+    const matches = pageRoutes.filter(
+      ({ pattern }) => pattern.test(pathname) || pattern.test(`${pathname}/`),
+    );
+    // A route without parameters always builds its path; others may not.
+    const own = matches.find(({ params }) => params.length === 0);
+    const builders = own ? [own] : matches;
+    const isFlat =
+      builders.length > 0 &&
+      (buildFormat === "file" || builders.every(({ isIndex }) => !isIndex));
+    return isFlat ? [flat, index] : [index, flat];
+  };
+}
+
+/** Finds the headers of the page or endpoint a client file was built from. */
+export function staticHeadersLookup(headersMap: StaticHeaders | undefined) {
+  const byFile = new Map(
+    headersMap?.map(({ file, headers }) => [file, headers]),
+  );
+  return (file: string) => byFile.get(file) ?? [];
 }
 
 function isDotfilePath(value: string) {
@@ -250,18 +272,22 @@ function decodePathname(value: string) {
 export function createStaticHandler(
   app: BaseApp,
   options: Options,
-  headersMap: BunAppHeadersJson | undefined,
+  headersMap: StaticHeaders | undefined,
 ) {
   const client = resolveClientDir(options);
   const clientRoot = realpath(client);
+  const flatPages = writesFlatPages(app);
+  const pageFiles = pageFilesLookup(app);
+  const staticHeadersFor = staticHeadersLookup(headersMap);
 
   return async (request: Request): Promise<Response | undefined> => {
     if (request.method !== "GET" && request.method !== "HEAD") return undefined;
 
     const url = new URL(request.url);
     const urlPath = url.pathname;
-    // One decoded, normalized path decides everything below: the files looked
-    // up, with their dotfile check and immutable header, and static headers.
+    // One decoded, normalized path decides which files are looked up. The file
+    // served then decides the dotfile check, its page's static headers and the
+    // immutable header, so every path that reaches a file answers the same.
     // `urlPath` stays encoded and is only echoed into `Location`.
     const fsPath = decodePathname(app.removeBase(urlPath));
     if (fsPath === undefined) return undefined;
@@ -271,24 +297,6 @@ export function createStaticHandler(
     const isDirectory = initialPath?.stat.isDirectory() ?? false;
     const hasSlash = urlPath.endsWith("/");
     let servesPage = false;
-    const headers = new Headers();
-
-    if (headersMap?.length) {
-      const routeData = app.match(request, true);
-      // A direct request for a prerendered page's output file, such as
-      // `/docs/index.html`, serves that page even though it matches no route,
-      // or only an on-demand one such as a catch-all.
-      const isHtmlFile =
-        !routeData?.prerender &&
-        fsPath.endsWith(".html") &&
-        (initialPath?.stat.isFile() ?? false);
-      if (routeData?.prerender || isHtmlFile) {
-        // `_headers.json` keys are decoded, like the path Astro matched.
-        for (const header of staticHeadersFor(headersMap, fsPath)) {
-          headers.set(header.key, header.value);
-        }
-      }
-    }
 
     switch (app.manifest.trailingSlash) {
       case "never":
@@ -320,32 +328,23 @@ export function createStaticHandler(
     if (hasSlash && urlPath.includes("//")) servesPage = false;
 
     const pagePath = fsPath.replace(/\/$/, "");
+    const flatFile =
+      flatPages && pagePath && !hasSlash ? [`${pagePath}.html`] : [];
     const candidates = servesPage
-      ? [`${pagePath}/index.html`, fsPath]
-      : [fsPath];
-    // These formats write `/about` to `about.html`, even next to an `about/`
-    // directory that holds its child pages.
-    if (
-      (app.manifest.buildFormat === "file" ||
-        app.manifest.buildFormat === "preserve") &&
-      pagePath &&
-      (servesPage || !hasSlash)
-    ) {
-      candidates.push(`${pagePath}.html`);
-    }
+      ? [...pageFiles(pagePath), pagePath]
+      : [pagePath, ...flatFile];
 
     for (const candidate of candidates) {
       if (isDotfilePath(candidate)) continue;
-      const fileHeaders = new Headers(headers);
-      if (candidate.startsWith(`/${app.manifest.assetsDir}/`)) {
-        fileHeaders.set("Cache-Control", "public, max-age=31536000, immutable");
+      const headers = new Headers();
+      // `_headers.json` file names are decoded, like the candidates.
+      for (const header of staticHeadersFor(candidate)) {
+        headers.set(header.key, header.value);
       }
-      const response = await fileResponse(
-        root,
-        candidate,
-        fileHeaders,
-        request,
-      );
+      if (candidate.startsWith(`/${app.manifest.assetsDir}/`)) {
+        headers.set("Cache-Control", "public, max-age=31536000, immutable");
+      }
+      const response = await fileResponse(root, candidate, headers, request);
       if (response) return response;
     }
     return undefined;

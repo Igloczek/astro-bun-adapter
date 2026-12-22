@@ -4,9 +4,9 @@ import path from "node:path";
 import { BaseApp } from "astro/app";
 
 import { resolveClientDir } from "./shared.js";
-import { staticHeadersFor } from "./serve-static.js";
+import { staticHeadersLookup } from "./serve-static.js";
 import type {
-  BunAppHeadersJson,
+  StaticHeaders,
   BunRequestContext,
   Options,
   RequestHandler,
@@ -20,15 +20,12 @@ function firstForwardedValue(value: string | null) {
   return token || undefined;
 }
 
-function forwardedAddresses(value: string | null) {
-  if (!value) return undefined;
-  const addresses = value.split(",").map((address) => address.trim());
-  return addresses.length > 0 && addresses.every((address) => isIP(address) > 0)
-    ? addresses
-    : undefined;
-}
-
-/** Resolves the last untrusted hop without trusting client-supplied headers. */
+/**
+ * Resolves the last untrusted hop without trusting client-supplied headers.
+ * Each proxy appends the address it saw, so only the entries that trusted
+ * proxies appended count: the walk from the right ends at the first untrusted
+ * address, or at the peer when an invalid entry comes first.
+ */
 export function resolveClientAddress(
   request: Request,
   peerAddress: string | undefined,
@@ -36,13 +33,11 @@ export function resolveClientAddress(
 ) {
   if (!peerAddress || !trustedProxies.includes(peerAddress)) return peerAddress;
 
-  const forwarded = forwardedAddresses(request.headers.get("x-forwarded-for"));
-  if (!forwarded) return peerAddress;
-
-  const trusted = new Set(trustedProxies);
-  const chain = [...forwarded, peerAddress];
-  while (chain.length > 0 && trusted.has(chain.at(-1)!)) chain.pop();
-  return chain.at(-1) ?? peerAddress;
+  const forwarded = request.headers.get("x-forwarded-for")?.split(",") ?? [];
+  const lastUntrusted = forwarded
+    .map((entry) => entry.trim())
+    .findLast((entry) => !trustedProxies.includes(entry));
+  return lastUntrusted && isIP(lastUntrusted) ? lastUntrusted : peerAddress;
 }
 
 /** Apply `X-Forwarded-Proto` only. `X-Forwarded-Host` is ignored. */
@@ -119,7 +114,7 @@ export function applyTrustedHost(
 async function readErrorPageFromDisk(
   client: string,
   status: 404 | 500,
-  headersMap: BunAppHeadersJson | undefined,
+  staticHeadersFor: ReturnType<typeof staticHeadersLookup>,
 ): Promise<Response | undefined> {
   for (const filePath of [`${status}.html`, `${status}/index.html`]) {
     const file = Bun.file(path.join(client, filePath));
@@ -127,7 +122,7 @@ async function readErrorPageFromDisk(
       const headers = new Headers({
         "Content-Type": "text/html; charset=utf-8",
       });
-      for (const header of staticHeadersFor(headersMap, `/${status}`)) {
+      for (const header of staticHeadersFor(`/${filePath}`)) {
         headers.set(header.key, header.value);
       }
       return new Response(file, { headers });
@@ -148,9 +143,10 @@ export function defaultServerPort(port: number) {
 export function createAppHandler(
   app: BaseApp,
   options: Options,
-  headersMap?: BunAppHeadersJson,
+  headersMap?: StaticHeaders,
 ): RequestHandler {
   const client = resolveClientDir(options);
+  const staticHeadersFor = staticHeadersLookup(headersMap);
   const fallbackServerPort = defaultServerPort(options.port);
 
   const prerenderedErrorPageFetch = async (url: URL | RequestInfo) => {
@@ -160,7 +156,7 @@ export function createAppHandler(
       pathname.endsWith("/404/index.html")
     ) {
       return (
-        (await readErrorPageFromDisk(client, 404, headersMap)) ??
+        (await readErrorPageFromDisk(client, 404, staticHeadersFor)) ??
         new Response(null, { status: 404 })
       );
     }
@@ -169,7 +165,7 @@ export function createAppHandler(
       pathname.endsWith("/500/index.html")
     ) {
       return (
-        (await readErrorPageFromDisk(client, 500, headersMap)) ??
+        (await readErrorPageFromDisk(client, 500, staticHeadersFor)) ??
         new Response(null, { status: 404 })
       );
     }

@@ -1,0 +1,14 @@
+---
+export const prerender = true;
+export const getStaticPaths = () => [{ params: { lang: "en" } }];
+Astro.csp?.insertScriptResource("https://lang.example.com");
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>prerendered lang</title>
+  </head>
+  <body>prerendered lang page</body>
+</html>

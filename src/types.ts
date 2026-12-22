@@ -82,4 +82,7 @@ export type BunAppHeadersJson = {
   headers: { key: string; value: string }[];
 }[];
 
+/** `_headers.json`: also names the client file each path was written to. */
+export type StaticHeaders = (BunAppHeadersJson[number] & { file: string })[];
+
 export type VitePlugin = NonNullable<AstroConfig["vite"]["plugins"]>[number];

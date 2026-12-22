@@ -1,6 +1,6 @@
 // Structurally based on @astrojs/node, MIT licensed by the Astro contributors.
 import { sessionDrivers } from "astro/config";
-import type { AstroIntegration } from "astro";
+import type { AstroIntegration, IntegrationResolvedRoute } from "astro";
 
 import {
   normalizeUserOptions,
@@ -13,12 +13,14 @@ import {
   imageEndpointComponent,
 } from "./image-endpoint-route.js";
 import { writeEntryDeclaration } from "./entry-declaration.js";
+import { outputFile } from "./page-files.js";
 import { STATIC_HEADERS_FILE, writeHeadersJson } from "./shared.js";
 import type {
   BunAppHeadersJson,
   BunRequestContext,
   Options,
   RequestHandler,
+  StaticHeaders,
   UserOptions,
 } from "./types.js";
 import { createConfigPlugin } from "./vite-plugin-config.js";
@@ -59,7 +61,9 @@ export default function createIntegration(
 ): AstroIntegration {
   const userOptions = normalizeUserOptions(input);
   let config: import("astro").AstroConfig | undefined;
-  let routeToHeaders: Map<string, { headers: Headers }> | undefined;
+  let routeToHeaders:
+    | Map<string, { headers: Headers; route: IntegrationResolvedRoute }>
+    | undefined;
   let serverOptions: Options | undefined;
 
   return {
@@ -137,12 +141,13 @@ export default function createIntegration(
         );
         if (!routeToHeaders?.size || !config.security.csp) return;
 
-        const headersValue: BunAppHeadersJson = [];
-        for (const [pathname, { headers }] of routeToHeaders) {
+        const headersValue: StaticHeaders = [];
+        for (const [pathname, { headers, route }] of routeToHeaders) {
           const csp = headers.get("Content-Security-Policy");
           if (csp) {
             headersValue.push({
               pathname,
+              file: outputFile(pathname, route, config.build.format),
               headers: [{ key: "Content-Security-Policy", value: csp }],
             });
           }

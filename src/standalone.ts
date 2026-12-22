@@ -8,12 +8,12 @@ import {
 } from "./runtime-env.js";
 import { createAppHandler } from "./serve-app.js";
 import { createStaticHandler } from "./serve-static.js";
-import type { BunAppHeadersJson, Options, RequestHandler } from "./types.js";
+import type { StaticHeaders, Options, RequestHandler } from "./types.js";
 
 export function createStandaloneHandler(
   app: BaseApp,
   options: Options,
-  headersMap: BunAppHeadersJson | undefined,
+  headersMap: StaticHeaders | undefined,
 ): RequestHandler {
   const appHandler = createAppHandler(app, options, headersMap);
   const staticHandler = createStaticHandler(app, options, headersMap);
@@ -80,7 +80,7 @@ export function createServer(
 export default function standalone(
   app: BaseApp,
   options: Options,
-  headersMap: BunAppHeadersJson | undefined,
+  headersMap: StaticHeaders | undefined,
 ) {
   const port = runtimePort(options);
   const host = process.env.HOST ?? hostOptions(options.host);

@@ -2,7 +2,7 @@ import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import type { BunAppHeadersJson, Options } from "./types.js";
+import type { BunAppHeadersJson, Options, StaticHeaders } from "./types.js";
 import { PACKAGE_NAME } from "./config.js";
 
 export const STATIC_HEADERS_FILE = "_headers.json";
@@ -56,9 +56,15 @@ function isHeadersJson(value: unknown): value is BunAppHeadersJson {
   );
 }
 
+function namesFile(
+  entry: BunAppHeadersJson[number],
+): entry is StaticHeaders[number] {
+  return "file" in entry && typeof entry.file === "string";
+}
+
 export async function readHeadersJson(
   outDir: string | URL,
-): Promise<BunAppHeadersJson | undefined> {
+): Promise<StaticHeaders | undefined> {
   const file = Bun.file(
     outDir instanceof URL
       ? new URL(STATIC_HEADERS_FILE, outDir)
@@ -69,7 +75,13 @@ export async function readHeadersJson(
   try {
     const value: unknown = JSON.parse(await file.text());
     if (!isHeadersJson(value)) throw new Error("unexpected data shape");
-    return value;
+    const ignored = value.filter((entry) => !namesFile(entry));
+    if (ignored.length > 0) {
+      console.warn(
+        `[${PACKAGE_NAME}] Ignoring the entries in ${STATIC_HEADERS_FILE} without a "file": ${ignored.map(({ pathname }) => pathname).join(", ")}. Add the path in the client output, such as "/about/index.html".`,
+      );
+    }
+    return value.filter(namesFile);
   } catch (error) {
     console.error(
       `[${PACKAGE_NAME}] Could not parse ${STATIC_HEADERS_FILE}: ${(error as Error).message}`,
@@ -78,6 +90,6 @@ export async function readHeadersJson(
   }
 }
 
-export async function writeHeadersJson(output: URL, value: BunAppHeadersJson) {
+export async function writeHeadersJson(output: URL, value: StaticHeaders) {
   await writeFile(output, JSON.stringify(value, null, 2), "utf8");
 }
