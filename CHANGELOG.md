@@ -2,7 +2,7 @@
 
 All notable changes are documented here. This project follows Semantic Versioning.
 
-## 1.5.2 - 2026-12-22
+## 1.6.0 - 2026-12-22
 
 ### Breaking
 
@@ -20,7 +20,9 @@ All notable changes are documented here. This project follows Semantic Versionin
 
 - **In middleware mode, local images load without `serverPort`**, and without your server serving them. `dist/client` must be deployed next to `dist/server`. Every image in `dist/client` can be loaded through `/_image`, so don't rely on your server to restrict access to files there.
 - **Some failed image requests have another status.** A request without a source gets `400` instead of `500`, a source that isn't an SVG requested as SVG gets `403`, and a remote image that can't be loaded can get `502` or `403` instead of `404`.
-- **An image endpoint you set yourself gets stricter checks when it requests local images from your site.** The image route itself, and a local URL that your app redirects to another site, are refused with `400` as image sources. Use the image's own URL instead.
+- **An image endpoint you set yourself gets stricter checks when it requests local images from your site.** The image route itself, and a local URL that your app redirects to another site, are refused as image sources. Use the image's own URL instead.
+
+## 1.5.2 - 2026-12-22
 
 ### Fixed
 
