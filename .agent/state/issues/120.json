@@ -19,6 +19,11 @@
       "id": "original",
       "summary": "Question: does Bun 1.5, with AOT or any other updates, bring any big improvements for an Astro + Bun server? The reporter wants to know what is new between the two.",
       "status": "open"
+    },
+    {
+      "id": "aot-static-404",
+      "summary": "Static files and prerendered pages return 404 in a server compiled with bun compile",
+      "status": "open"
     }
   ],
   "positions": [
@@ -52,6 +57,11 @@
       "at": "2026-12-22T23:35:19Z",
       "by": "workflow:0ca8261bf480d876568da3cd354e6ce2",
       "action": "position"
+    },
+    {
+      "at": "2026-12-22T23:35:38Z",
+      "by": "workflow:0ca8261bf480d876568da3cd354e6ce2/agent",
+      "action": "item add aot-static-404"
     }
   ]
 }
