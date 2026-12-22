@@ -295,3 +295,182 @@ describe("prerendered error pages", () => {
     expect(response.headers.get("x-page")).toBeNull();
   });
 });
+
+describe("pages requested with or without a trailing slash", () => {
+  type Format = "directory" | "file" | "preserve";
+  let pages: string;
+  let flat: string;
+
+  async function write(directory: string, files: Record<string, string>) {
+    for (const [name, body] of Object.entries(files)) {
+      await mkdir(path.dirname(path.join(directory, name)), {
+        recursive: true,
+      });
+      await writeFile(path.join(directory, name), body);
+    }
+    return directory;
+  }
+
+  beforeAll(async () => {
+    const common = {
+      "area/built.txt": "area file",
+      "_astro/app.js": "asset",
+      "api/info": "endpoint",
+      ".hidden/index.html": "hidden",
+    };
+    pages = await write(path.join(outside, "pages"), {
+      ...common,
+      "index.html": "home",
+      "about/index.html": "about",
+      "about/team/index.html": "team",
+    });
+    flat = await write(path.join(outside, "flat"), {
+      ...common,
+      "index.html": "home",
+      "about.html": "about",
+      "about/team.html": "team",
+    });
+    await writeFile(path.join(outside, "index.html"), "outside");
+  });
+
+  function pageHandler(
+    trailingSlash: TrailingSlash,
+    format: Format,
+    base = "",
+    clientDir = format === "directory" ? pages : flat,
+  ) {
+    const app = {
+      removeBase: (value: string) =>
+        base && value.startsWith(base) ? value.slice(base.length) : value,
+      match: () => ({ prerender: true }),
+      manifest: { trailingSlash, assetsDir: "_astro", buildFormat: format },
+    } as unknown as BaseApp;
+    const options = {
+      server: "src",
+      client: clientDir,
+    } as Options;
+    const staticHandler = createStaticHandler(app, options, [
+      { pathname: "/", headers: [{ key: "x-page", value: "home" }] },
+      { pathname: "/about/", headers: [{ key: "x-page", value: "about" }] },
+      { pathname: "/about/team", headers: [{ key: "x-page", value: "team" }] },
+    ]);
+    return (requestPath: string, init?: RequestInit) =>
+      staticHandler(new Request(`http://localhost${base}${requestPath}`, init));
+  }
+
+  for (const format of ["directory", "file", "preserve"] as const) {
+    for (const base of ["", "/docs"]) {
+      describe(`build.format "${format}", base "${base}"`, () => {
+        // The canonical spelling of each mode, and the other one in "ignore".
+        test.each([
+          ["ignore", "/", "home"],
+          ["ignore", "/about", "about"],
+          ["ignore", "/about/", "about"],
+          ["ignore", "/about/team", "team"],
+          ["ignore", "/about/team/", "team"],
+          ["always", "/", "home"],
+          ["always", "/about/", "about"],
+          ["always", "/about/team/", "team"],
+          ["never", base ? "" : "/", "home"],
+          ["never", "/about", "about"],
+          ["never", "/about/team", "team"],
+        ] as const)('"%s" serves %s', async (mode, requestPath, page) => {
+          const request = pageHandler(mode, format, base);
+          for (const method of ["GET", "HEAD"]) {
+            const response = await request(requestPath, { method });
+            expect(response?.status).toBe(200);
+            expect(response?.headers.get("content-type")).toStartWith(
+              "text/html",
+            );
+            expect(response?.headers.get("x-page")).toBe(page);
+            expect(await response?.text()).toBe(method === "GET" ? page : "");
+          }
+        });
+
+        test("redirects to the canonical spelling", async () => {
+          const always = await pageHandler(
+            "always",
+            format,
+            base,
+          )("/about?a=1");
+          expect(always?.status).toBe(301);
+          expect(always?.headers.get("location")).toBe(`${base}/about/?a=1`);
+          const never = await pageHandler("never", format, base)("/about/?a=1");
+          expect(never?.status).toBe(301);
+          expect(never?.headers.get("location")).toBe(`${base}/about?a=1`);
+        });
+
+        test.each(["ignore", "always", "never"] as const)(
+          'leaves other slash paths to the app in "%s"',
+          async (mode) => {
+            const request = pageHandler(mode, format, base);
+            for (const requestPath of [
+              "/missing/",
+              "/about//",
+              "/.hidden/",
+              "/%2ehidden/",
+              "/..%2f",
+              "/%5c..%5c/",
+            ]) {
+              const response = await request(requestPath);
+              // "never" redirects any directory without looking inside.
+              if (mode === "never" && response) {
+                expect(response.status).toBe(301);
+              } else {
+                expect(response).toBeUndefined();
+              }
+            }
+          },
+        );
+      });
+    }
+  }
+
+  test.each(["ignore", "always"] as const)(
+    'leaves a directory without an index.html to the app in "%s"',
+    async (mode) => {
+      for (const format of ["directory", "file", "preserve"] as const) {
+        const request = pageHandler(mode, format);
+        expect(await request("/area/")).toBeUndefined();
+        expect(await request("/_astro/")).toBeUndefined();
+      }
+      expect(await pageHandler("ignore", "directory")("/area")).toBeUndefined();
+    },
+  );
+
+  test("does not serve scheme-relative slash paths", async () => {
+    for (const mode of ["ignore", "always", "never"] as const) {
+      const request = pageHandler(mode, "directory");
+      for (const requestPath of ["//", "//about/"]) {
+        expect(await request(requestPath)).toBeUndefined();
+      }
+    }
+  });
+
+  test("judges the file it serves, not the path requested", async () => {
+    const directory = await write(path.join(outside, "siblings"), {
+      ".well-known/security.txt": "contact",
+      ".well-known.html": "dotfile",
+      "_astro/app.js": "asset",
+      "_astro.html": "page",
+    });
+    for (const format of ["file", "preserve"] as const) {
+      const request = pageHandler("ignore", format, "", directory);
+      for (const requestPath of ["/.well-known", "/.well-known/"]) {
+        expect(await request(requestPath)).toBeUndefined();
+      }
+      for (const requestPath of ["/_astro", "/_astro/"]) {
+        const response = await request(requestPath);
+        expect(await response?.text()).toBe("page");
+        expect(response?.headers.get("cache-control")).toBeNull();
+      }
+      const asset = await request("/_astro/app.js");
+      expect(asset?.headers.get("cache-control")).toContain("immutable");
+    }
+  });
+
+  test("still serves an endpoint's file behind a trailing slash", async () => {
+    const response = await pageHandler("always", "directory")("/api/info/");
+    expect(await response?.text()).toBe("endpoint");
+  });
+});

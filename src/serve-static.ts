@@ -260,8 +260,8 @@ export function createStaticHandler(
 
     const url = new URL(request.url);
     const urlPath = url.pathname;
-    // One decoded, normalized path decides everything below: the file looked
-    // up, its static headers, the dotfile check and the immutable header.
+    // One decoded, normalized path decides everything below: the files looked
+    // up, with their dotfile check and immutable header, and static headers.
     // `urlPath` stays encoded and is only echoed into `Location`.
     const fsPath = decodePathname(app.removeBase(urlPath));
     if (fsPath === undefined) return undefined;
@@ -270,7 +270,7 @@ export function createStaticHandler(
     const initialPath = await safePath(root, fsPath);
     const isDirectory = initialPath?.stat.isDirectory() ?? false;
     const hasSlash = urlPath.endsWith("/");
-    let servedPath = fsPath;
+    let servesPage = false;
     const headers = new Headers();
 
     if (headersMap?.length) {
@@ -300,10 +300,10 @@ export function createStaticHandler(
         ) {
           return redirect(`${urlPath.slice(0, -1)}${url.search}`);
         }
-        if (isDirectory && !hasSlash) servedPath = `${fsPath}/index.html`;
+        servesPage = hasSlash ? urlPath === "/" : isDirectory;
         break;
       case "ignore":
-        if (isDirectory && !hasSlash) servedPath = `${fsPath}/index.html`;
+        servesPage = hasSlash || isDirectory;
         break;
       case "always":
         if (
@@ -313,33 +313,41 @@ export function createStaticHandler(
         ) {
           return redirect(`${urlPath}/${url.search}`);
         }
+        servesPage = hasSlash;
         break;
     }
+    // The app redirects or refuses a slash path with repeated slashes.
+    if (hasSlash && urlPath.includes("//")) servesPage = false;
 
-    const normalizedPathname = path.posix.normalize(servedPath);
-    if (isDotfilePath(normalizedPathname)) return undefined;
-    if (normalizedPathname.startsWith(`/${app.manifest.assetsDir}/`)) {
-      headers.set("Cache-Control", "public, max-age=31536000, immutable");
+    const pagePath = fsPath.replace(/\/$/, "");
+    const candidates = servesPage
+      ? [`${pagePath}/index.html`, fsPath]
+      : [fsPath];
+    // These formats write `/about` to `about.html`, even next to an `about/`
+    // directory that holds its child pages.
+    if (
+      (app.manifest.buildFormat === "file" ||
+        app.manifest.buildFormat === "preserve") &&
+      pagePath &&
+      (servesPage || !hasSlash)
+    ) {
+      candidates.push(`${pagePath}.html`);
     }
 
-    let response = await fileResponse(
-      root,
-      normalizedPathname,
-      headers,
-      request,
-    );
-    if (
-      !response &&
-      (app.manifest.buildFormat === "file" ||
-        app.manifest.buildFormat === "preserve")
-    ) {
-      response = await fileResponse(
+    for (const candidate of candidates) {
+      if (isDotfilePath(candidate)) continue;
+      const fileHeaders = new Headers(headers);
+      if (candidate.startsWith(`/${app.manifest.assetsDir}/`)) {
+        fileHeaders.set("Cache-Control", "public, max-age=31536000, immutable");
+      }
+      const response = await fileResponse(
         root,
-        `${normalizedPathname}.html`,
-        headers,
+        candidate,
+        fileHeaders,
         request,
       );
+      if (response) return response;
     }
-    return response;
+    return undefined;
   };
 }
