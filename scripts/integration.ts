@@ -1667,7 +1667,11 @@ async function testPrerenderedPages() {
   const preview = startPreview(
     port,
     path.join(temporary, "pages-ignore-directory"),
-    { FIXTURE_TRAILING_SLASH: "ignore", FIXTURE_BUILD_FORMAT: "directory" },
+    {
+      FIXTURE_TRAILING_SLASH: "ignore",
+      FIXTURE_BUILD_FORMAT: "directory",
+      FIXTURE_BASE: "",
+    },
   );
   try {
     await waitFor(`http://127.0.0.1:${port}/area`);

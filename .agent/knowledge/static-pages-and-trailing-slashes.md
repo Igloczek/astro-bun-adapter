@@ -7,3 +7,5 @@ Fixed 2026-12-22, for 1.5.2. Until then `src/serve-static.ts` looked for `index.
 - A slash path with repeated slashes (`//`, `/about//`) is still left to the app, and a directory without an `index.html` still reaches an on-demand route.
 - Middleware mode: the handler answers 404 for every prerendered page, with or without a slash (checked on a real build). Serving `dist/client`, directory indexes included, is the custom server's job.
 - The suite missed it because the fixture's home page is on-demand and no test requested a slash path that should answer 200. `test/fixture-pages/` is now built for every `trailingSlash` and `build.format`, and with a `base`.
+- The dotfile check and the immutable `Cache-Control` look at the file being served, not at the requested path: `/_astro/` can resolve to `_astro.html`, and `/.well-known/` must not resolve to `.well-known.html` (#119).
+- A file in `dist/client` wins over an on-demand route of the same name, as in `@astrojs/node`. That covers `index.html` and `about.html` too.

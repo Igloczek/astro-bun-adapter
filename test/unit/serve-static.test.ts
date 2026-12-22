@@ -337,6 +337,7 @@ describe("pages requested with or without a trailing slash", () => {
     trailingSlash: TrailingSlash,
     format: Format,
     base = "",
+    clientDir = format === "directory" ? pages : flat,
   ) {
     const app = {
       removeBase: (value: string) =>
@@ -346,7 +347,7 @@ describe("pages requested with or without a trailing slash", () => {
     } as unknown as BaseApp;
     const options = {
       server: "src",
-      client: format === "directory" ? pages : flat,
+      client: clientDir,
     } as Options;
     const staticHandler = createStaticHandler(app, options, [
       { pathname: "/", headers: [{ key: "x-page", value: "home" }] },
@@ -443,6 +444,28 @@ describe("pages requested with or without a trailing slash", () => {
       for (const requestPath of ["//", "//about/"]) {
         expect(await request(requestPath)).toBeUndefined();
       }
+    }
+  });
+
+  test("judges the file it serves, not the path requested", async () => {
+    const directory = await write(path.join(outside, "siblings"), {
+      ".well-known/security.txt": "contact",
+      ".well-known.html": "dotfile",
+      "_astro/app.js": "asset",
+      "_astro.html": "page",
+    });
+    for (const format of ["file", "preserve"] as const) {
+      const request = pageHandler("ignore", format, "", directory);
+      for (const requestPath of ["/.well-known", "/.well-known/"]) {
+        expect(await request(requestPath)).toBeUndefined();
+      }
+      for (const requestPath of ["/_astro", "/_astro/"]) {
+        const response = await request(requestPath);
+        expect(await response?.text()).toBe("page");
+        expect(response?.headers.get("cache-control")).toBeNull();
+      }
+      const asset = await request("/_astro/app.js");
+      expect(asset?.headers.get("cache-control")).toContain("immutable");
     }
   });
 

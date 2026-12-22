@@ -260,8 +260,8 @@ export function createStaticHandler(
 
     const url = new URL(request.url);
     const urlPath = url.pathname;
-    // One decoded, normalized path decides everything below: the file looked
-    // up, its static headers, the dotfile check and the immutable header.
+    // One decoded, normalized path decides everything below: the files looked
+    // up, with their dotfile check and immutable header, and static headers.
     // `urlPath` stays encoded and is only echoed into `Location`.
     const fsPath = decodePathname(app.removeBase(urlPath));
     if (fsPath === undefined) return undefined;
@@ -319,11 +319,6 @@ export function createStaticHandler(
     // The app redirects or refuses a slash path with repeated slashes.
     if (hasSlash && urlPath.includes("//")) servesPage = false;
 
-    if (isDotfilePath(fsPath)) return undefined;
-    if (fsPath.startsWith(`/${app.manifest.assetsDir}/`)) {
-      headers.set("Cache-Control", "public, max-age=31536000, immutable");
-    }
-
     const pagePath = fsPath.replace(/\/$/, "");
     const candidates = servesPage
       ? [`${pagePath}/index.html`, fsPath]
@@ -340,7 +335,17 @@ export function createStaticHandler(
     }
 
     for (const candidate of candidates) {
-      const response = await fileResponse(root, candidate, headers, request);
+      if (isDotfilePath(candidate)) continue;
+      const fileHeaders = new Headers(headers);
+      if (candidate.startsWith(`/${app.manifest.assetsDir}/`)) {
+        fileHeaders.set("Cache-Control", "public, max-age=31536000, immutable");
+      }
+      const response = await fileResponse(
+        root,
+        candidate,
+        fileHeaders,
+        request,
+      );
       if (response) return response;
     }
     return undefined;
