@@ -2,6 +2,12 @@
 
 All notable changes are documented here. This project follows Semantic Versioning.
 
+## 1.7.1 - 2026-12-23
+
+### Fixed
+
+- **A clean build with `staticHeaders: true` and CSP on works when both `build.client` and `build.server` are outside `outDir`.** It stopped with `ENOENT` for `_headers.json`, because nothing had created `outDir` yet. The default directories were not affected.
+
 ## 1.7.0 - 2026-12-23
 
 If you set `build.client` or `build.server` in your Astro config, or an integration sets them for you: update, delete the old build output, rebuild and deploy again. Delete the old output where the app is deployed too, because a new build or deployment doesn't always remove old files. With the default directories, sites keep working as before.
