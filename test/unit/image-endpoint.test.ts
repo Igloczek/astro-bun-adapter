@@ -361,6 +361,7 @@ describe.each(QUEUES)("the queue of $name files", ({ name, size, fill }) => {
 describe("a file that changes", () => {
   const [large, small] = QUEUES as [Queue, Queue];
   beforeEach(() => {
+    imageConfig.service.entrypoint = "astro/assets/services/sharp";
     sources.length = 0;
     targets = [];
   });
@@ -452,6 +453,34 @@ describe("a file that changes", () => {
     await createFile("broken.png", MB);
     onRead = () => Promise.reject(new Error("broken disk"));
     expect((await respond("/broken.png")).status).toBe(500);
+    expect(targets[0]).toHaveLength(0);
+  });
+
+  test("keeps its place until the read ends, whatever the service", async () => {
+    await createFile("left.png", MB);
+    for (const service of ["astro/assets/services/sharp", "./src/own.ts"]) {
+      imageConfig.service.entrypoint = service;
+      const visitor = new AbortController();
+      const started = Promise.withResolvers<void>();
+      const finished = Promise.withResolvers<void>();
+      onRead = async (read, ...options) => {
+        started.resolve();
+        await finished.promise;
+        return read(...options);
+      };
+      const response = respond("/left.png", { signal: visitor.signal });
+      await started.promise;
+      visitor.abort();
+      let isEmpty = false;
+      const empty = expectQueueEmpty(small.fill).then(() => {
+        isEmpty = true;
+      });
+      await Bun.sleep(20);
+      expect(isEmpty).toBe(false);
+      finished.resolve();
+      expect((await response).body).toBeNull();
+      await empty;
+    }
   });
 
   test("isn't passed on for a visitor who leaves during the read", async () => {

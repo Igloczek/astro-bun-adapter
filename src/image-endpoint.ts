@@ -45,14 +45,11 @@ async function loadLocalImage(
   if (!file) return { kind: "not-found" };
   let { size } = file;
   let buffer: Buffer<ArrayBuffer> | undefined;
-  while (!buffer) {
-    const release = await holdSourceBytes(size, signal);
+  let release: (() => void) | undefined;
+  while (!buffer || !release) {
+    release = await holdSourceBytes(size, signal);
     if (!release) return { kind: "failed" };
     cleanups.push(release);
-    // Another service may never answer, which must not block other images.
-    if (!releasesSources()) {
-      signal.addEventListener("abort", release, { once: true });
-    }
     // A file that grew needs a turn for its new size.
     ({ buffer, size } = await readSource(file.path, size));
     if (!buffer) release();
@@ -62,7 +59,12 @@ async function loadLocalImage(
     freeSource(loaded);
     return { kind: "failed" };
   }
-  if (releasesSources()) cleanups.unshift(() => freeSource(loaded));
+  if (releasesSources()) {
+    cleanups.unshift(() => freeSource(loaded));
+  } else {
+    // This service may never answer, which must not block other images.
+    signal.addEventListener("abort", release, { once: true });
+  }
   return { kind: "loaded", buffer: loaded };
 }
 

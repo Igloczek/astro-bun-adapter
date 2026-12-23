@@ -86,11 +86,13 @@ export function freeSource({ buffer, byteLength }: Buffer<ArrayBuffer>) {
  */
 export async function readSource(file: string, held: number) {
   const handle = await open(file);
+  let unused: Buffer<ArrayBuffer> | undefined;
   try {
     const { size } = await handle.stat();
     if (size > held) return { size };
     // Its own memory, not a part of Buffer's shared pool, so it can be freed.
     const buffer = Buffer.allocUnsafeSlow(size);
+    unused = buffer;
     let length = 0;
     let isAtEnd = false;
     while (length < size && !isAtEnd) {
@@ -101,17 +103,18 @@ export async function readSource(file: string, held: number) {
     }
     const current = await handle.stat();
     if (current.size > length) {
-      freeSource(buffer);
       // Another try would only end the same way.
       if (current.size === size) {
         throw new Error(`Read ${length} of the ${size} bytes of ${file}`);
       }
       return { size: current.size };
     }
+    unused = undefined;
     if (length === size) return { buffer, size };
     // The file got shorter meanwhile.
     return { buffer: Buffer.from(buffer.buffer.transfer(length)), size };
   } finally {
+    if (unused) freeSource(unused);
     await handle.close();
   }
 }
