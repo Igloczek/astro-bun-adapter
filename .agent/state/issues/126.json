@@ -27,6 +27,12 @@
       "by": "workflow:700375637f5973a003be780277b8ddc4",
       "text": "Accept this README change as written: it states both limits from #125. We merge it once CI, CodeQL and the CodeRabbit review have run and are green on the reviewed head, and it ships in the next patch release. The pull request references #125 without closing it on merge.",
       "evidence": "README.md is the only file changed (+3/-1) at f67f13b, and the full scripts/verify passes on that commit. src/unhandled-rejections.ts and local probes on Bun 1.5.0 support the text: after the standalone drain, an unhandled rejection ended the process with another server's request in flight (the adapter's functions were called directly, not from two real Astro builds); a prependOnceListener listener could be joined by the adapter's own log of the same error, while process.on was not. The extra log was not reproduced with plain once, but the README says \"may\", #125 asks for that wording, and the advice to use process.on holds either way. CI and CodeQL await approval, and CodeRabbit skipped its review."
+    },
+    {
+      "at": "2026-12-23T05:10:14Z",
+      "by": "workflow:2ae4c0d0d357558eea6b7754ae625bba",
+      "text": "Accept this README change as written: it states both limits from #125. We merge it once CI, CodeQL and the CodeRabbit review have run and are green on the reviewed head, and it ships in the next patch release. The pull request references #125 without closing it on merge.",
+      "evidence": "README.md is the only file changed (+3/-1) at f67f13b. The full scripts/verify, CI and CodeQL all pass on that commit; the CodeRabbit review has not run yet. src/unhandled-rejections.ts and local probes on Bun 1.5.0 support the text: after the standalone drain, an unhandled rejection ended the process with another server's request in flight (the adapter's functions were called directly, not from two real Astro builds), and a prependOnceListener listener could be joined by the adapter's own log of the same error, while process.on was not. The extra log was not reproduced with plain once, but the README says \"may\" and the advice to use process.on holds either way."
     }
   ],
   "flags": [],
@@ -52,6 +58,11 @@
       "at": "2026-12-23T05:07:00Z",
       "by": "workflow:2ae4c0d0d357558eea6b7754ae625bba",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-23T05:10:14Z",
+      "by": "workflow:2ae4c0d0d357558eea6b7754ae625bba",
+      "action": "position"
     }
   ]
 }
