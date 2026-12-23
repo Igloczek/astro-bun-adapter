@@ -113,9 +113,9 @@ describe("missing static headers warning", () => {
     if (file !== undefined)
       await writeFile(path.join(directory, "_headers.json"), file);
     // Resolved from `src/shared.ts`, whose server directory is `src`.
-    const client = path.join(
-      path.relative(path.resolve(import.meta.dir, "../../src"), directory),
-      "client",
+    const outDir = path.relative(
+      path.resolve(import.meta.dir, "../../src"),
+      directory,
     );
     const warn = spyOn(console, "warn").mockImplementation(() => {});
     try {
@@ -126,7 +126,7 @@ describe("missing static headers warning", () => {
             routes: routes.map((routeData) => ({ routeData })),
           },
         } as unknown as Parameters<typeof warnMissingHeaders>[0],
-        { client, server: "src", staticHeaders } as Options,
+        { outDir, server: "src", staticHeaders } as Options,
       );
       return { directory, messages: warn.mock.calls.map(String) };
     } finally {

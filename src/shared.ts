@@ -10,13 +10,9 @@ import { PACKAGE_NAME } from "./config.js";
 
 export const STATIC_HEADERS_FILE = "_headers.json";
 
-export function resolveClientDir(
-  options: Options,
-  entryUrl: string = import.meta.url,
-): string {
-  // `client` is relative to the server output directory, such as "../client",
-  // and `server` is that directory's name. Walk file-system paths, not URLs:
-  // a name like "my server" is percent-encoded in a URL.
+function resolveServerDir(options: Options, entryUrl: string): string {
+  // `server` is the server output directory's name. Walk file-system paths,
+  // not URLs: a name like "my server" is percent-encoded in a URL.
   const serverFolder = options.server;
   let serverDir = path.dirname(fileURLToPath(entryUrl));
 
@@ -30,6 +26,15 @@ export function resolveClientDir(
     serverDir = parent;
   }
 
+  return serverDir;
+}
+
+export function resolveClientDir(
+  options: Options,
+  entryUrl: string = import.meta.url,
+): string {
+  // `client` is relative to the server output directory, such as "../client".
+  const serverDir = resolveServerDir(options, entryUrl);
   return `${path.resolve(serverDir, options.client)}${path.sep}`;
 }
 
@@ -42,7 +47,10 @@ export function removeBase(pathname: string, base: string) {
 }
 
 export function resolveOutputDir(options: Options): string {
-  return path.dirname(resolveClientDir(options));
+  return path.resolve(
+    resolveServerDir(options, import.meta.url),
+    options.outDir,
+  );
 }
 
 function isHeadersJson(value: unknown): value is BunAppHeadersJson {
@@ -117,7 +125,7 @@ export function warnMissingHeaders(
   const outDir = resolveOutputDir(options);
   if (existsSync(path.join(outDir, STATIC_HEADERS_FILE))) return;
   console.warn(
-    `[${PACKAGE_NAME}] ${STATIC_HEADERS_FILE} is missing from ${outDir}, so prerendered pages are sent without their Content Security Policy (CSP). Deploy the file from the build output next to the client directory. With \`bun compile\`, embed it too, such as with \`--asset dist/${STATIC_HEADERS_FILE}\`.`,
+    `[${PACKAGE_NAME}] ${STATIC_HEADERS_FILE} is missing from ${outDir}, so prerendered pages are sent without their Content Security Policy (CSP). Deploy it with the rest of the build output. With \`bun compile\`, embed it, such as with \`--asset dist/${STATIC_HEADERS_FILE}\`.`,
   );
 }
 

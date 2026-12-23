@@ -24,6 +24,8 @@ const temporary = await mkdtemp(
 const site = path.join(temporary, "site");
 const archive = path.join(temporary, "adapter.tgz");
 
+const canCompile = Bun.semver.order(Bun.version, "1.5.0") >= 0;
+
 /** Another service and image host, which records the requests it gets. */
 const serviceRequests: { pathname: string; headers: Headers }[] = [];
 const service = Bun.serve({
@@ -1435,7 +1437,7 @@ async function addClientFiles() {
  * can answer. Returns what the server logged as a warning or error.
  */
 async function withCompiledServer(
-  assets: string[],
+  assets: readonly string[],
   check: (baseUrl: string) => Promise<void>,
 ) {
   await run(
@@ -1574,8 +1576,42 @@ async function testEmptyHeadersFile() {
   }
 }
 
+/**
+ * `build.client` can be anywhere in the build output, but `_headers.json` is
+ * always at its top.
+ */
+async function testClientDirectories() {
+  const assertPageHasPolicy = async (baseUrl: string) => {
+    const response = await fetch(`${baseUrl}/static`);
+    assert.equal(response.status, 200);
+    assert.match(await response.text(), /prerendered fixture/);
+    assert.ok(
+      response.headers.get("content-security-policy"),
+      "a prerendered page must keep its CSP with a custom build.client",
+    );
+  };
+  for (const [clientDir, assets] of [
+    ["./assets/client/", ["dist/assets/client", "dist/_headers.json"]],
+  ] as const) {
+    await run(["bunx", "astro", "build"], site, {
+      ADAPTER_MODE: "standalone",
+      FIXTURE_CLIENT_DIR: clientDir,
+    });
+    let stderr = await withRejectionServer(
+      "dist/server/entry.mjs",
+      {},
+      0,
+      assertPageHasPolicy,
+    );
+    assert.doesNotMatch(stderr, MISSING_HEADERS_LOG, clientDir);
+    if (!canCompile) continue;
+    stderr = await withCompiledServer(assets, assertPageHasPolicy);
+    assert.doesNotMatch(stderr, MISSING_HEADERS_LOG, clientDir);
+  }
+}
+
 async function testCompiledServer() {
-  if (Bun.semver.order(Bun.version, "1.5.0") < 0) {
+  if (!canCompile) {
     console.log(
       `Skipping the compiled server check: Bun ${Bun.version} has no "bun compile" command.`,
     );
@@ -2575,6 +2611,7 @@ try {
 
   await testPrerenderedPages();
   await testEmptyHeadersFile();
+  await testClientDirectories();
 
   await run(["bunx", "astro", "build"], site, { ADAPTER_MODE: "standalone" });
   await assertRecordedFiles(path.join(site, "dist"));

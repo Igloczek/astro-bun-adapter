@@ -13,6 +13,7 @@ declare module "virtual:igloczek-astro-bun-adapter:config" {
   export const imageEndpointRoute: Options["imageEndpointRoute"];
   export const idleTimeout: Options["idleTimeout"];
   export const mode: Options["mode"];
+  export const outDir: Options["outDir"];
   export const port: Options["port"];
   export const reusePort: Options["reusePort"];
   export const server: Options["server"];

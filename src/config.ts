@@ -148,6 +148,8 @@ export function runtimeOptions(
       path.relative(serverDir, fileURLToPath(astroConfig.build.client)),
     ) || ".";
   const server = path.basename(serverDir);
+  const outDir =
+    toPosix(path.relative(serverDir, fileURLToPath(astroConfig.outDir))) || ".";
 
   return {
     ...userOptions,
@@ -155,6 +157,7 @@ export function runtimeOptions(
     experimentalDisableStreaming:
       userOptions.experimentalDisableStreaming ?? false,
     host: astroConfig.server.host,
+    outDir,
     port: astroConfig.server.port,
     reusePort: userOptions.reusePort ?? DEFAULT_REUSE_PORT,
     server,
