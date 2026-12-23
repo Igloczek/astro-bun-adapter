@@ -7,9 +7,9 @@
   "reporter": "sapeya-dev",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:2ae4c0d0d357558eea6b7754ae625bba",
-    "since": "2026-12-23T05:07:00Z",
-    "from": "workflow:700375637f5973a003be780277b8ddc4"
+    "name": "workflow:ede47349e8655f89420766594e1efed6",
+    "since": "2026-12-23T09:35:09Z",
+    "from": "workflow:2ae4c0d0d357558eea6b7754ae625bba"
   },
   "resolution": "fix",
   "problem": "Docs-only pull request, \"Closes #125\": clarify two limits of the unhandled rejection protection in the README section \"Unhandled promise rejections\": (1) when a standalone and a middleware build run in one process, the protection ends during shutdown once the standalone server has drained, even if your own server is still finishing requests; (2) your own listener should be added with process.on, because with a one-shot listener (once or prependOnceListener) the adapter may log the error as well.",
@@ -69,6 +69,11 @@
       "at": "2026-12-23T05:30:04Z",
       "by": "Build #126",
       "action": "item commit original"
+    },
+    {
+      "at": "2026-12-23T09:35:09Z",
+      "by": "workflow:ede47349e8655f89420766594e1efed6",
+      "action": "claim"
     }
   ]
 }
