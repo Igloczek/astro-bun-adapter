@@ -2,7 +2,7 @@
 
 All notable changes are documented here. This project follows Semantic Versioning.
 
-## 1.6.0 - 2026-12-22
+## 1.6.0 - 2026-12-23
 
 ### Breaking
 
