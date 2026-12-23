@@ -21,3 +21,8 @@ declare module "virtual:igloczek-astro-bun-adapter:config" {
   export const staticHeaders: Options["staticHeaders"];
   export const trustedProxies: Options["trustedProxies"];
 }
+
+/** Only what the image endpoint reads, as resolved for the server build. */
+declare module "astro:assets" {
+  export const imageConfig: { service: { entrypoint: string } };
+}

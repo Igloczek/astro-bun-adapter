@@ -18,7 +18,7 @@ import { outputFile } from "../../src/page-files.ts";
 import { createAppHandler } from "../../src/serve-app.ts";
 import {
   createStaticHandler,
-  readClientImage,
+  findClientImage,
 } from "../../src/serve-static.ts";
 import { createStandaloneHandler } from "../../src/standalone.ts";
 import type {
@@ -985,7 +985,7 @@ test("never reads code or data as an image source", async () => {
   const loaded: string[] = [];
   for (const name of [...images, ...others, "r.png"]) {
     const options = { server: "src", client: directory } as Options;
-    if (await readClientImage(options, `/${name}`)) loaded.push(name);
+    if (await findClientImage(options, `/${name}`)) loaded.push(name);
   }
   expect(loaded).toEqual(images);
 });

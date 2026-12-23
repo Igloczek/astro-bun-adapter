@@ -988,6 +988,48 @@ async function assertImageLoads(baseUrl: string, href: string) {
   assertPng(body, 1, 1);
 }
 
+/**
+ * A source returned unchanged must arrive complete, although the server frees
+ * its own copy at once and the visitor reads slowly.
+ */
+async function assertLargeSvgArrives(
+  baseUrl: string,
+  clientDir: string,
+  endpoint = "/_image",
+) {
+  const paths = Array.from(
+    { length: 700_000 },
+    (_, index) => `<path d="M${index} 0"/>`,
+  );
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg">${paths.join("")}</svg>`;
+  await writeFile(path.join(clientDir, "large.svg"), svg);
+  const expected = Bun.hash(svg);
+
+  const slowly = () =>
+    new Promise<string>((resolve, reject) => {
+      const chunks: Buffer[] = [];
+      const socket = connect(Number(new URL(baseUrl).port), "127.0.0.1", () => {
+        socket.write(
+          `GET ${endpoint}?href=/large.svg&f=svg HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n`,
+        );
+      });
+      socket.once("data", () => {
+        socket.pause();
+        setTimeout(() => socket.resume(), 500);
+      });
+      socket.on("data", (chunk) => chunks.push(Buffer.from(chunk)));
+      socket.on("error", reject);
+      socket.on("end", () => {
+        const response = Buffer.concat(chunks);
+        resolve(response.toString("utf8", response.indexOf("\r\n\r\n") + 4));
+      });
+    });
+  for (const body of await Promise.all([slowly(), slowly(), slowly()])) {
+    assert.equal(body.length, svg.length, "a large SVG must arrive complete");
+    assert.equal(Bun.hash(body), expected, "a large SVG must arrive unchanged");
+  }
+}
+
 async function rawRequest(
   port: number,
   requestPath: string,
@@ -1895,6 +1937,7 @@ async function testStandalone() {
     await assertImageSymlinkContained(runner.baseUrl, "/leak.svg");
     await assertImageCaseVariantContained(runner.baseUrl, relocated);
     await assertImageDataUriRefused(runner.baseUrl);
+    await assertLargeSvgArrives(runner.baseUrl, path.join(relocated, "client"));
     await assertActionNameNotDoubleDecoded(runner.baseUrl);
     await assertServerIsland(runner.baseUrl);
 
@@ -2449,6 +2492,16 @@ async function testResolvedImageRoute(islandPrefix?: string) {
     // Astro serves image.endpoint.route "/images/index.ts" at /images.
     const href = await hashedPixelHref(path.join(site, "dist/client"));
     await assertImageIgnoresHost(runner.baseUrl, href, "/images");
+    // This build has its own image service, which keeps every source.
+    await assertLargeSvgArrives(
+      runner.baseUrl,
+      path.join(site, "dist/client"),
+      "/images",
+    );
+    const again = await fetchImage(runner.baseUrl, href, "png", {
+      endpoint: "/images",
+    });
+    assert.equal(again.status, 200, "a kept source must stay usable");
   } finally {
     await runner.stop();
   }

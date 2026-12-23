@@ -205,6 +205,17 @@ describe("Host validation", () => {
     expect(result.url).toBe("https://localhost:8080/path?q=1");
     expect(result.method).toBe("POST");
   });
+
+  test("still tells the app that the visitor left", () => {
+    const visitor = new AbortController();
+    const { signal } = applyTrustedHost(
+      new Request("https://evil.example/", { signal: visitor.signal }),
+      false,
+      8080,
+    );
+    visitor.abort();
+    expect(signal.aborted).toBe(true);
+  });
 });
 
 describe("default server port", () => {

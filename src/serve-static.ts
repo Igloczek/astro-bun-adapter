@@ -1,4 +1,4 @@
-import { readFile, realpath, stat } from "node:fs/promises";
+import { realpath, stat } from "node:fs/promises";
 import path from "node:path";
 
 import type { BaseApp } from "astro/app";
@@ -324,17 +324,18 @@ function decodePathname(value: string) {
 const NOT_AN_IMAGE = /\.(?:[cm]?[jt]s|json|map|html|wasm|node)$/i;
 
 /**
- * Reads an image the static handler would serve for a still-encoded path. The
+ * Finds an image the static handler would serve for a still-encoded path. The
  * client output can be missing when another host serves it.
  */
-export async function readClientImage(options: Options, pathname: string) {
+export async function findClientImage(options: Options, pathname: string) {
   const fsPath = decodePathname(pathname);
   if (fsPath === undefined || isDotfilePath(fsPath)) return undefined;
   // The generated `_headers.json` is refused below, like any other data.
   const root = await resolveClientRoot(options, false).catch(() => undefined);
   const file = root === undefined ? undefined : await safePath(root, fsPath);
   if (!file?.stat.isFile()) return undefined;
-  return NOT_AN_IMAGE.test(file.path) ? undefined : readFile(file.path);
+  if (NOT_AN_IMAGE.test(file.path)) return undefined;
+  return { path: file.path, size: file.stat.size };
 }
 
 export function createStaticHandler(
