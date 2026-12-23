@@ -18,8 +18,21 @@
     {
       "id": "original",
       "summary": "The README section \"Unhandled promise rejections\" (new in 1.6.1) leaves out two limits. It should also say: (1) when a standalone and a middleware build run in one process, the protection ends during shutdown once the standalone server has drained, even if your own server is still finishing requests; (2) add your own listener with process.on, because with a one-shot listener (once or prependOnceListener) the adapter may log the error as well.",
-      "status": "open",
-      "commit": "86537944cc493c3d6a1ee32ee637ff91c3d6224a"
+      "status": "fix-in-build",
+      "commit": "86537944cc493c3d6a1ee32ee637ff91c3d6224a",
+      "evidence": {
+        "at": "2026-12-23T09:39:13Z",
+        "by": "workflow:ab905dafc4ca143fb120b8418ca6a9f7/agent",
+        "version": "v1.6.2"
+      },
+      "log": [
+        {
+          "status": "fix-in-build",
+          "at": "2026-12-23T09:39:13Z",
+          "by": "workflow:ab905dafc4ca143fb120b8418ca6a9f7/agent",
+          "version": "v1.6.2"
+        }
+      ]
     }
   ],
   "positions": [
@@ -71,6 +84,11 @@
       "at": "2026-12-23T09:38:50Z",
       "by": "workflow:ab905dafc4ca143fb120b8418ca6a9f7",
       "action": "position"
+    },
+    {
+      "at": "2026-12-23T09:39:13Z",
+      "by": "workflow:ab905dafc4ca143fb120b8418ca6a9f7/agent",
+      "action": "item set original"
     }
   ]
 }
