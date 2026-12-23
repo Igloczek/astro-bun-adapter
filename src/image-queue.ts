@@ -77,6 +77,7 @@ export async function holdSourceBytes(size: number, signal: AbortSignal) {
  * many large files later. A buffer that is part of a larger one stays.
  */
 export function freeSource({ buffer, byteLength }: Buffer<ArrayBuffer>) {
+  if (buffer.detached) return;
   if (byteLength === buffer.byteLength) buffer.transfer(0);
 }
 
@@ -115,6 +116,7 @@ export async function readSource(file: string, held: number) {
     return { buffer: Buffer.from(buffer.buffer.transfer(length)), size };
   } finally {
     if (unused) freeSource(unused);
-    await handle.close();
+    // It was only read, so nothing is lost when this fails.
+    await handle.close().catch(() => undefined);
   }
 }

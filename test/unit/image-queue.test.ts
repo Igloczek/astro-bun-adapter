@@ -117,6 +117,8 @@ test("frees a source only when no other buffer shares its memory", () => {
   const own = Buffer.from(new ArrayBuffer(8));
   freeSource(own);
   expect(own).toHaveLength(0);
+  // An image service may have moved it to a worker.
+  expect(() => freeSource(own)).not.toThrow();
 
   const shared = Buffer.from(new TextEncoder().encode("first second").buffer);
   const first = shared.subarray(0, 5);

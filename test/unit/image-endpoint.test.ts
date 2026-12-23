@@ -45,6 +45,7 @@ const plainRead = (read: Read, ...options: Parameters<Read>) =>
   read(...options);
 /** How a source file is read, so that a test can change the file meanwhile. */
 let onRead = plainRead;
+let failsToClose = false;
 /** Memory the sources were read into. */
 let targets: Buffer[] = [];
 const { open } = fs;
@@ -60,9 +61,10 @@ await mock.module("node:fs/promises", () => ({
         targets.push(options[0]);
         return onRead(read, ...options);
       },
-      close() {
+      async close() {
         openFiles -= 1;
-        return close();
+        await close();
+        if (failsToClose) throw new Error("broken disk");
       },
     });
   },
@@ -367,6 +369,7 @@ describe("a file that changes", () => {
   });
   afterEach(async () => {
     onRead = plainRead;
+    failsToClose = false;
     expect(openFiles).toBe(0);
     for (const { fill } of QUEUES) await expectQueueEmpty(fill);
   });
@@ -454,6 +457,11 @@ describe("a file that changes", () => {
     onRead = () => Promise.reject(new Error("broken disk"));
     expect((await respond("/broken.png")).status).toBe(500);
     expect(targets[0]).toHaveLength(0);
+  });
+
+  test("is passed on when only closing it fails", async () => {
+    failsToClose = true;
+    expect(await load("/pub.png")).toBe("public");
   });
 
   test("keeps its place until the read ends, whatever the service", async () => {
