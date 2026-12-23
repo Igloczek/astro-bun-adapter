@@ -5,8 +5,8 @@ import {
 } from "astro/assets/endpoint/shared";
 import * as config from "virtual:igloczek-astro-bun-adapter:config";
 
-import { readClientFile } from "./serve-static.js";
-import { removeBase, resolveClientDir } from "./shared.js";
+import { readClientImage } from "./serve-static.js";
+import { removeBase } from "./shared.js";
 
 let explained = false;
 
@@ -23,8 +23,8 @@ async function loadLocalImage(
   const source = new URL(src, requestUrl.origin);
   if (source.origin !== requestUrl.origin) return { kind: "invalid-path" };
 
-  const buffer = await readClientFile(
-    resolveClientDir(config),
+  const buffer = await readClientImage(
+    config,
     removeBase(source.pathname, import.meta.env.BASE_URL),
   );
   return buffer ? { kind: "loaded", buffer } : { kind: "not-found" };

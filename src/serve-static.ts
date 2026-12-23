@@ -3,7 +3,14 @@ import path from "node:path";
 
 import type { BaseApp } from "astro/app";
 
-import { resolveClientDir } from "./shared.js";
+import {
+  isInside,
+  isSameFile,
+  resolveClientDir,
+  resolveOutputDir,
+  resolveServerDir,
+  STATIC_HEADERS_FILE,
+} from "./shared.js";
 import type { Options, StaticHeaders } from "./types.js";
 
 function prependForwardSlash(value: string) {
@@ -29,20 +36,54 @@ function isSchemeRelativePath(value: string) {
   return value.slice(0, 2).replaceAll("\\", "/") === "//";
 }
 
-function isInside(root: string, candidate: string) {
-  return candidate === root || candidate.startsWith(`${root}${path.sep}`);
-}
-
 /**
- * The directory every served file must be in. Inside a compiled executable,
- * Bun's `realpath()` keeps the trailing slash of `client`, which `isInside`
- * would never match.
+ * Inside a compiled executable, Bun's `realpath()` keeps a trailing slash,
+ * which `isInside` would never match.
  */
-async function realClientRoot(client: string) {
-  return path.resolve(await realpath(client));
+async function realDirectory(directory: string) {
+  return path.resolve(await realpath(directory));
 }
 
-async function safePath(root: string, requestPath: string) {
+/** Where every served file must be, and what in there is not a client file. */
+interface ClientRoot {
+  path: string;
+  excluded: string[];
+}
+
+async function isExcluded({ path: root, excluded }: ClientRoot, file: string) {
+  if (excluded.some((entry) => isInside(entry, file))) return true;
+  for (const entry of excluded) {
+    let current = file;
+    while (current !== root) {
+      if (await isSameFile(entry, current)) return true;
+      current = path.dirname(current);
+    }
+  }
+  return false;
+}
+
+async function resolveClientRoot(
+  options: Options,
+  hasHeadersFile: boolean,
+): Promise<ClientRoot> {
+  const root = await realDirectory(resolveClientDir(options));
+  const server = await realDirectory(resolveServerDir(options));
+  const excluded: string[] = [];
+  // The build keeps server files out of the client directory. This covers
+  // directories that were moved together afterwards.
+  if (isInside(root, server)) excluded.push(server);
+  if (hasHeadersFile) {
+    const outDir = resolveOutputDir(options);
+    // It can be missing when only the client and server output are deployed.
+    const realOutDir = await realDirectory(outDir).catch(() => outDir);
+    if (isInside(root, realOutDir))
+      excluded.push(path.join(realOutDir, STATIC_HEADERS_FILE));
+  }
+  return { path: root, excluded };
+}
+
+async function safePath(clientRoot: ClientRoot, requestPath: string) {
+  const root = clientRoot.path;
   const relativePath = requestPath.replace(/^[/\\]+/, "");
   const lexicalPath = path.resolve(root, relativePath);
   if (!isInside(root, lexicalPath)) return undefined;
@@ -50,6 +91,7 @@ async function safePath(root: string, requestPath: string) {
   try {
     const resolvedPath = await realpath(lexicalPath);
     if (!isInside(root, resolvedPath)) return undefined;
+    if (await isExcluded(clientRoot, resolvedPath)) return undefined;
     return { path: resolvedPath, stat: await stat(resolvedPath) };
   } catch {
     return undefined;
@@ -144,7 +186,7 @@ function matchesIfRange(value: string | null, etag: string, modified: Date) {
 }
 
 async function fileResponse(
-  root: string,
+  root: ClientRoot,
   requestPath: string,
   headers: Headers,
   request: Request,
@@ -278,16 +320,21 @@ function decodePathname(value: string) {
   return path.posix.normalize(prependForwardSlash(segments.join("/")));
 }
 
+// Code and data, also what a server build writes: never an image source.
+const NOT_AN_IMAGE = /\.(?:[cm]?[jt]s|json|map|html|wasm|node)$/i;
+
 /**
- * Reads a file the static handler would serve for a still-encoded path. The
+ * Reads an image the static handler would serve for a still-encoded path. The
  * client output can be missing when another host serves it.
  */
-export async function readClientFile(client: string, pathname: string) {
+export async function readClientImage(options: Options, pathname: string) {
   const fsPath = decodePathname(pathname);
   if (fsPath === undefined || isDotfilePath(fsPath)) return undefined;
-  const root = await realClientRoot(client).catch(() => undefined);
+  // The generated `_headers.json` is refused below, like any other data.
+  const root = await resolveClientRoot(options, false).catch(() => undefined);
   const file = root === undefined ? undefined : await safePath(root, fsPath);
-  return file?.stat.isFile() ? readFile(file.path) : undefined;
+  if (!file?.stat.isFile()) return undefined;
+  return NOT_AN_IMAGE.test(file.path) ? undefined : readFile(file.path);
 }
 
 export function createStaticHandler(
@@ -295,8 +342,9 @@ export function createStaticHandler(
   options: Options,
   headersMap: StaticHeaders | undefined,
 ) {
-  const client = resolveClientDir(options);
-  const clientRoot = realClientRoot(client);
+  // Only then does the build write `_headers.json`. Another one is the app's.
+  const hasHeadersFile = options.staticHeaders && Boolean(app.manifest.csp);
+  const clientRoot = resolveClientRoot(options, hasHeadersFile);
   const flatPages = writesFlatPages(app);
   const pageFiles = pageFilesLookup(app);
   const staticHeadersFor = staticHeadersLookup(headersMap);

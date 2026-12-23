@@ -1,5 +1,13 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import {
+  link,
+  mkdir,
+  mkdtemp,
+  realpath,
+  rm,
+  writeFile,
+  symlink,
+} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
@@ -8,7 +16,10 @@ import type { BaseApp } from "astro/app";
 
 import { outputFile } from "../../src/page-files.ts";
 import { createAppHandler } from "../../src/serve-app.ts";
-import { createStaticHandler } from "../../src/serve-static.ts";
+import {
+  createStaticHandler,
+  readClientImage,
+} from "../../src/serve-static.ts";
 import { createStandaloneHandler } from "../../src/standalone.ts";
 import type {
   BunAppHeadersJson,
@@ -913,4 +924,68 @@ describe("pages requested with or without a trailing slash", () => {
     const response = await pageHandler("always", "directory")("/api/info/");
     expect(await response?.text()).toBe("endpoint");
   });
+});
+
+/** The status the static handler answers with, or undefined for no file. */
+function staticStatus(options: Partial<Options>, csp?: object) {
+  const app = {
+    removeBase: (value: string) => value,
+    manifest: {
+      csp,
+      trailingSlash: "ignore",
+      assetsDir: "_astro",
+      buildFormat: "directory",
+      routes: [],
+    },
+  } as unknown as BaseApp;
+  const serve = createStaticHandler(app, options as Options, undefined);
+  return async (file: string) =>
+    (await serve(new Request(`http://localhost${file}`)))?.status;
+}
+
+test("serves client files from around a server directory inside the client", async () => {
+  // `server: "src"` is this repository's src/.
+  const root = path.resolve(import.meta.dir, "../..");
+  for (const mode of ["standalone", "middleware"] as const) {
+    const status = staticStatus({ mode, server: "src", client: root });
+    expect(await status("/package.json")).toBe(200);
+    for (const file of ["/src/index.ts", "/%73rc/index.ts", "/src", "/src/"])
+      expect(await status(file)).toBeUndefined();
+  }
+});
+
+test("serves an app's own _headers.json, but not the generated one", async () => {
+  const directory = await mkdtemp(path.join(outside, "headers-"));
+  await writeFile(path.join(directory, "_headers.json"), "[]");
+  await link(
+    path.join(directory, "_headers.json"),
+    path.join(directory, "linked.json"),
+  );
+  const options = { server: "src", client: directory, outDir: directory };
+  // The build writes the file only with both `staticHeaders` and CSP.
+  const own = [
+    staticStatus({ ...options, staticHeaders: false }, {}),
+    staticStatus({ ...options, staticHeaders: true }),
+  ];
+  const generated = staticStatus({ ...options, staticHeaders: true }, {});
+  for (const file of ["/_headers.json", "/linked.json"]) {
+    for (const status of own) expect(await status(file)).toBe(200);
+    expect(await generated(file)).toBeUndefined();
+  }
+});
+
+test("never reads code or data as an image source", async () => {
+  const directory = await mkdtemp(path.join(outside, "images-"));
+  const images = ["a.png", "b.SVG", "c.jxl", "d.jfif", "e"];
+  const others = ["f.js", "g.mjs", "h.cjs", "i.ts", "j.mts", "k.cts"];
+  others.push("l.json", "m.mjs.map", "n.html", "o.MJS", "p.wasm", "q.node");
+  for (const name of [...images, ...others])
+    await writeFile(path.join(directory, name), "x");
+  await symlink(path.join(directory, "g.mjs"), path.join(directory, "r.png"));
+  const loaded: string[] = [];
+  for (const name of [...images, ...others, "r.png"]) {
+    const options = { server: "src", client: directory } as Options;
+    if (await readClientImage(options, `/${name}`)) loaded.push(name);
+  }
+  expect(loaded).toEqual(images);
 });

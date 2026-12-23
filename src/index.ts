@@ -9,6 +9,12 @@ import {
   sessionsBase,
 } from "./config.js";
 import {
+  checkDirectories,
+  checkServerFiles,
+  createServerFilesPlugin,
+  type ServerFiles,
+} from "./directories.js";
+import {
   findImageEndpointRoute,
   imageEndpointComponent,
 } from "./image-endpoint-route.js";
@@ -69,6 +75,10 @@ export default function createIntegration(
     | undefined;
   let serverOptions: Options | undefined;
   let isBuild = false;
+  const serverFiles: ServerFiles = {
+    written: new Set(),
+    lookups: new Set(),
+  };
 
   return {
     name: PACKAGE_NAME,
@@ -109,7 +119,10 @@ export default function createIntegration(
           },
           session,
           vite: {
-            plugins: [createConfigPlugin(serverOptions)],
+            plugins: [
+              createConfigPlugin(serverOptions),
+              createServerFilesPlugin(serverFiles, () => config?.build),
+            ],
           },
         });
       },
@@ -138,6 +151,12 @@ export default function createIntegration(
       },
       "astro:config:done": ({ setAdapter, config: astroConfig, logger }) => {
         config = astroConfig;
+        // Another integration can change the directories after this one's setup.
+        if (serverOptions)
+          Object.assign(
+            serverOptions,
+            runtimeOptions(userOptions, astroConfig),
+          );
         if (
           isBuild &&
           astroConfig.image.endpoint.entrypoint === GENERIC_IMAGE_ENDPOINT
@@ -146,10 +165,12 @@ export default function createIntegration(
             `image.endpoint.entrypoint is "${GENERIC_IMAGE_ENDPOINT}", which requests local images from your own site with the visitor's request headers and marks the result as public. Remove the setting if your site has private pages.`,
           );
         }
+        if (isBuild) checkDirectories(astroConfig.build);
         setAdapter(getAdapter(userOptions));
       },
       "astro:build:done": async () => {
         if (!config) return;
+        await checkServerFiles(config.build, serverFiles);
         await writeEntryDeclaration(
           config.build.server,
           config.build.serverEntry,

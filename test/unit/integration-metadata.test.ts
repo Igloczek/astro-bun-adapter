@@ -78,7 +78,11 @@ const ownEndpoint = "@igloczek/astro-bun-adapter/image-endpoint.js";
 const genericEndpoint = "astro/assets/endpoint/generic";
 
 /** Runs the hooks after setup with the entrypoint Astro ended up with. */
-async function finalConfigWarnings(entrypoint: string, command = "build") {
+async function finalConfigWarnings(
+  entrypoint: string,
+  command = "build",
+  { client = "client/", server = "server/" } = {},
+) {
   const { integration } = await runConfigSetup(false, {}, command);
   const warnings: string[] = [];
   const logger = { warn: (message: string) => warnings.push(message) };
@@ -92,8 +96,14 @@ async function finalConfigWarnings(entrypoint: string, command = "build") {
   run("astro:config:done", {
     setAdapter() {},
     config: {
+      build: {
+        client: new URL(client, "file:///project/dist/"),
+        server: new URL(server, "file:///project/dist/"),
+      },
       image: { endpoint: { entrypoint } },
       output: "server",
+      outDir: new URL("file:///project/dist/"),
+      server: { host: false, port: 4321 },
       root: new URL("../../", import.meta.url),
     },
   });
@@ -121,4 +131,36 @@ test("warns about the generic image endpoint, whoever configured it", async () =
   expect(generic).toContain("private pages");
   expect(route).toContain("Could not find the image endpoint route");
   expect(await finalConfigWarnings(genericEndpoint, "dev")).toHaveLength(1);
+});
+
+test.each([
+  ["./", "./", "are the same directory"],
+  ["./", "server/", "is inside build.client"],
+  ["client/", "client/app/", "is inside build.client"],
+  ["Client/", "client/app/", "is inside build.client"],
+  ["App/", "app/", "differ only in letter case"],
+])("does not build client %s with server %s", async (client, server, text) => {
+  const directories = { client, server };
+  const failure: unknown = await finalConfigWarnings(
+    ownEndpoint,
+    "build",
+    directories,
+  ).catch((error: unknown) => error);
+  expect(String(failure)).toContain(text);
+  expect(await finalConfigWarnings(ownEndpoint, "dev", directories)).toEqual(
+    [],
+  );
+});
+
+test.each([
+  ["client/", "server/"],
+  ["assets/client/", "server/"],
+  ["client/", "./"],
+  ["server/client/", "server/"],
+  ["server-files/", "server/"],
+  ["./", "../server/"],
+])("builds client %s with server %s", async (client, server) => {
+  expect(
+    await finalConfigWarnings(ownEndpoint, "build", { client, server }),
+  ).toEqual([]);
 });

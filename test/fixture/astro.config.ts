@@ -17,8 +17,20 @@ const napiService = process.env.FIXTURE_IMAGE_NAPI
   : undefined;
 const collectionStorage = Boolean(process.env.FIXTURE_COLLECTION_DB);
 
+const directories = {
+  ...(process.env.FIXTURE_SERVER_DIR
+    ? { server: `./${process.env.FIXTURE_SERVER_DIR}/` }
+    : {}),
+  ...(process.env.FIXTURE_CLIENT_DIR
+    ? { client: process.env.FIXTURE_CLIENT_DIR }
+    : {}),
+};
+
 export default defineConfig({
   output: "server",
+  ...(process.env.FIXTURE_OUT_DIR
+    ? { outDir: process.env.FIXTURE_OUT_DIR }
+    : {}),
   ...(process.env.FIXTURE_BASE ? { base: process.env.FIXTURE_BASE } : {}),
   image: {
     // A remote host allowed by name, as most apps that load remote images do.
@@ -45,7 +57,16 @@ export default defineConfig({
     {
       name: "fixture-renderer",
       hooks: {
-        "astro:config:setup": ({ addRenderer }) => {
+        "astro:config:setup": ({ addRenderer, config, updateConfig }) => {
+          // Integrations run after the adapter's own setup.
+          if (process.env.FIXTURE_LATE_DIRS) {
+            updateConfig({
+              build: {
+                client: new URL(directories.client!, config.outDir),
+                server: new URL(directories.server!, config.outDir),
+              },
+            });
+          }
           addRenderer({
             name: "fixture-renderer",
             serverEntrypoint: fileURLToPath(
@@ -65,12 +86,9 @@ export default defineConfig({
   // "preserve" writes src/pages/404/index.astro to 404/index.html; the other
   // formats always write 404.html.
   build: {
-    ...(process.env.FIXTURE_SERVER_DIR
-      ? { server: `./${process.env.FIXTURE_SERVER_DIR}/` }
-      : {}),
-    ...(process.env.FIXTURE_CLIENT_DIR
-      ? { client: process.env.FIXTURE_CLIENT_DIR }
-      : {}),
+    ...(process.env.FIXTURE_LATE_DIRS
+      ? { client: "./chunks/", server: "./" }
+      : directories),
     format:
       process.env.FIXTURE_BUILD_FORMAT === "preserve"
         ? "preserve"
@@ -81,7 +99,7 @@ export default defineConfig({
     ? { serverIslands: { routePrefix: process.env.FIXTURE_ISLAND_PREFIX } }
     : {}),
   security: {
-    csp: true,
+    csp: !process.env.FIXTURE_NO_CSP,
     allowedDomains: [
       { hostname: "127.0.0.1" },
       { hostname: "cringe-o-meter.com" },
@@ -93,6 +111,25 @@ export default defineConfig({
     headers: { "x-adapter-preview": "active" },
   },
   trailingSlash: "never",
+  // Source folders in the chunk names, some named like the output directories.
+  ...(process.env.FIXTURE_CHUNK_FOLDERS
+    ? {
+        vite: {
+          build: {
+            rolldownOptions: {
+              output: {
+                chunkFileNames: ({ moduleIds, name }) => {
+                  if (moduleIds.some((id) => id.includes("astro-bun-adapter")))
+                    return "chunks/[name]_[hash].mjs";
+                  const folder = name.length % 2 ? "server" : "client";
+                  return `chunks/lib/${folder}/[name]_[hash].mjs`;
+                },
+              },
+            },
+          },
+        },
+      }
+    : {}),
   // One chunk for all of Astro, as an app might configure: workers must still
   // watch their supervisor before the app loads.
   ...(process.env.FIXTURE_VENDOR_CHUNK
