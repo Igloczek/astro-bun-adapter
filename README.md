@@ -205,7 +205,6 @@ If you set `manualChunks` for the server build, leave this adapter's modules out
 | Best for                            | SSR apps  |                 Static + some SSR                  |                       SSR + ISR                        |                                 SSR + caching                                  |
 | Declared Astro                      | `^7.4.14` |                       `^7.4`                       |                         `^6.3`                         |                                     `^6.3`                                     |
 | Minimum Bun                         |   1.4.5   |                       1.4.3                        |                          1.0                           |                                      1.3                                       |
-| Latest version                      |   1.6.1   |                       0.1.4                        |                         2.1.1                          |                                     0.1.2                                      |
 | **Astro features**                  |           |                                                    |                                                        |                                                                                |
 | Astro Image (`/_image`)             |    ✅     |                         ✅                         |                           ✅                           |                                       ✅                                       |
 | Sessions                            |    ✅     |                  ⚠️ needs driver                   |                           ✅                           |                                       ✅                                       |
@@ -229,7 +228,6 @@ If you set `manualChunks` for the server build, leave this adapter's modules out
 | Workers with your own `Bun.serve()` |    ✅     |                         ❌                         |                           ❌                           |                                       ❌                                       |
 | Setup before workers start          |    ✅     |                         ❌                         |                           ❌                           |                                       ❌                                       |
 | Zero dependencies                   |    ✅     |                         ✅                         |                           ❌                           |                                       ✅                                       |
-| Known security issues               |     0     |                         0                          |                           0                            |                                       0                                        |
 | License                             |    MIT    |                        MIT                         |                          MIT                           |                                     BSD-3                                      |
 
 ## Compatibility and releases

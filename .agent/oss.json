@@ -11,7 +11,7 @@
   "guard": "scripts/guard",
   "audit": "bun audit",
   "release": {
-    "command": "Release X.Y.Z pull request (version, CHANGELOG, README \"Latest version\"), then git tag vX.Y.Z <merge sha> && git push origin vX.Y.Z; publish.yml publishes to npm",
+    "command": "Release X.Y.Z pull request (version, CHANGELOG), then git tag vX.Y.Z <merge sha> && git push origin vX.Y.Z; publish.yml publishes to npm",
     "doc": "CONTRIBUTING.md#releasing"
   },
   "prune": "manual",
