@@ -2,6 +2,14 @@
 
 All notable changes are documented here. This project follows Semantic Versioning.
 
+## 1.6.1 - 2026-12-23
+
+### Fixed
+
+- **An unhandled promise rejection in a route no longer stops the server.** Bun exits on one by default, so a single failed promise that a route didn't await or catch in time ended the process and dropped every other request in flight. Depending on the app's code, a visitor's request could cause this, so update even if you haven't seen it happen. The server now logs the error and keeps running, in standalone and middleware mode, under `supervise()` and in `astro preview`.
+
+  This applies to the whole process from the first request that the app handles, so a background job that fails this way no longer restarts the server either. A rejection before that, such as a failed startup, still exits. If your app has its own `unhandledRejection` listener, nothing changes. To keep exiting, add one that calls `process.exit(1)`; the README shows how. If you can't update yet, a listener that logs the error also keeps older versions running.
+
 ## 1.6.0 - 2026-12-23
 
 ### Breaking

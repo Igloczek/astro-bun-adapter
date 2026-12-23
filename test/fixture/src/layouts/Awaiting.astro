@@ -1,0 +1,10 @@
+---
+// A layout that loads something first, like a session.
+await Bun.sleep(500);
+---
+
+<html lang="en">
+  <body>
+    <slot />
+  </body>
+</html>

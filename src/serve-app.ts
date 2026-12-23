@@ -11,6 +11,7 @@ import type {
   Options,
   RequestHandler,
 } from "./types.js";
+import { surviveUnhandledRejections } from "./unhandled-rejections.js";
 
 const FORWARDED_PROTOCOLS = new Set(["http", "https"]);
 const PRERENDERED_ROUTE_TYPES = new Set(["page", "endpoint"]);
@@ -225,6 +226,7 @@ export function createAppHandler(
   };
 
   return async (request, context: BunRequestContext = {}) => {
+    surviveUnhandledRejections();
     try {
       decodeURI(new URL(request.url).pathname);
     } catch {

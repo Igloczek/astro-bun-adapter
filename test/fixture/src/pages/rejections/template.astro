@@ -1,0 +1,13 @@
+---
+import Awaiting from "../../layouts/Awaiting.astro";
+
+const load = async () => {
+  await Bun.sleep(10);
+  throw new Error("fixture: template promise");
+};
+const fact = load();
+---
+
+<Awaiting>
+  <p>{fact}</p>
+</Awaiting>
