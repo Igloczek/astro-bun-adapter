@@ -34,6 +34,14 @@
       "by": "workflow:2ae4c0d0d357558eea6b7754ae625bba",
       "text": "Accept this README change as written: it states both limits from #125. We merge it once CI, CodeQL and the CodeRabbit review have run and are green on the reviewed head, and it ships in the next patch release. The pull request references #125 without closing it on merge.",
       "evidence": "README.md is the only file changed (+3/-1) at f67f13b. The full scripts/verify, CI and CodeQL all pass on that commit; the CodeRabbit review has not run yet. src/unhandled-rejections.ts and local probes on Bun 1.5.0 support the text: after the standalone drain, an unhandled rejection ended the process with another server's request in flight (the adapter's functions were called directly, not from two real Astro builds), and a prependOnceListener listener could be joined by the adapter's own log of the same error, while process.on was not. The extra log was not reproduced with plain once, but the README says \"may\" and the advice to use process.on holds either way."
+    },
+    {
+      "at": "2026-12-23T09:37:15Z",
+      "by": "workflow:ede47349e8655f89420766594e1efed6",
+      "text": "This README change was accepted as written, merged, and shipped in 1.6.2. It states both limits from #125. No further change is needed on this pull request.",
+      "evidence": "Merged as 8653794 (README.md only, +3/-1) with all checks green. The v1.6.2 tag contains that commit, and the README in the published npm package 1.6.2 states both limits. The release notes credit the contributor: https://github.com/Igloczek/astro-bun-adapter/releases/tag/v1.6.2",
+      "newEvidence": "The recorded position said the change would be merged once checks were green and would ship in the next patch release. Both have happened: it merged as 8653794 on 2026-12-23, and v1.6.2, which contains it, is published on GitHub and npm.",
+      "replaces": "Accept this README change as written: it states both limits from #125. We merge it once CI, CodeQL and the CodeRabbit review have run and are green on the reviewed head, and it ships in the next patch release. The pull request references #125 without closing it on merge."
     }
   ],
   "flags": [],
@@ -74,6 +82,11 @@
       "at": "2026-12-23T09:35:09Z",
       "by": "workflow:ede47349e8655f89420766594e1efed6",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-23T09:37:15Z",
+      "by": "workflow:ede47349e8655f89420766594e1efed6",
+      "action": "position"
     }
   ]
 }
