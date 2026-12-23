@@ -114,7 +114,7 @@ async function reservePort() {
 
 async function waitFor(url: string) {
   let lastError: unknown;
-  for (let attempt = 0; attempt < 100; attempt += 1) {
+  for (let attempt = 0; attempt < 400; attempt += 1) {
     try {
       const response = await fetch(url);
       if (response.ok) return response;
@@ -160,20 +160,24 @@ function startPreview(
 async function testPreview() {
   const port = await reservePort();
   const process = startPreview(port, site, { ADAPTER_MODE: "standalone" });
-  const response = await waitFor(`http://127.0.0.1:${port}/`);
-  assert.equal(response.headers.get("x-adapter-preview"), "active");
-  await assertSurvivesRejections(`http://127.0.0.1:${port}`);
-  const worker = (await (
-    await fetch(`http://127.0.0.1:${port}/api/worker`)
-  ).json()) as {
-    worker: string | null;
-  };
-  assert.equal(worker.worker, null, "preview must not run as a worker");
-  await assertImageLoads(
-    `http://127.0.0.1:${port}`,
-    await hashedPixelHref(path.join(site, "dist/client")),
-  );
-  process.kill("SIGTERM");
+  try {
+    const response = await waitFor(`http://127.0.0.1:${port}/`);
+    assert.equal(response.headers.get("x-adapter-preview"), "active");
+    await assertSurvivesRejections(`http://127.0.0.1:${port}`);
+    const worker = (await (
+      await fetch(`http://127.0.0.1:${port}/api/worker`)
+    ).json()) as {
+      worker: string | null;
+    };
+    assert.equal(worker.worker, null, "preview must not run as a worker");
+    await assertImageLoads(
+      `http://127.0.0.1:${port}`,
+      await hashedPixelHref(path.join(site, "dist/client")),
+    );
+  } finally {
+    process.kill("SIGTERM");
+    await process.exited;
+  }
   assert.ok([0, 143].includes(await process.exited));
 }
 

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
 
 import { assertStableRelease } from "../../scripts/release-version.ts";
 
@@ -54,7 +55,7 @@ test("the CLI accepts the package.json version and rejects anything else", async
   ).json()) as {
     version: string;
   };
-  const script = new URL("scripts/release-version.ts", root).pathname;
+  const script = fileURLToPath(new URL("scripts/release-version.ts", root));
 
   const ok = Bun.spawnSync([process.execPath, script, `v${version}`]);
   expect(ok.exitCode).toBe(0);
