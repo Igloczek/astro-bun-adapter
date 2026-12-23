@@ -62,6 +62,7 @@ describe("adapter options", () => {
   test("defaults the shutdown timeout to 60 seconds", () => {
     const options = runtimeOptions({ mode: "standalone" }, {
       root: new URL("file:///project/"),
+      outDir: new URL("file:///project/dist/"),
       build: {
         client: new URL("file:///project/dist/client/"),
         server: new URL("file:///project/dist/server/"),
@@ -74,6 +75,7 @@ describe("adapter options", () => {
   test("embeds output paths relative to the server output, not the build machine", () => {
     const options = runtimeOptions({ mode: "standalone" }, {
       root: new URL("file:///project/"),
+      outDir: new URL("file:///project/dist/"),
       build: {
         client: new URL("file:///project/dist/client/"),
         server: new URL("file:///project/dist/server/"),
@@ -81,6 +83,7 @@ describe("adapter options", () => {
       server: { host: false, port: 4321 },
     } as never);
     expect(options.client).toBe("../client");
+    expect(options.outDir).toBe("..");
     expect(options.server).toBe("server");
     expect(JSON.stringify(options)).not.toContain("/project");
   });

@@ -2,6 +2,20 @@
 
 All notable changes are documented here. This project follows Semantic Versioning.
 
+## 1.6.2 - 2026-12-23
+
+### Fixed
+
+- **A standalone server compiled with `bun compile` serves its public files, prerendered pages and local images.** With the command Bun 1.5 documents for Astro, `bun compile ./dist/server/entry.mjs --asset dist/client`, the executable answered `404` for all of them. Thanks to @jesseagleboy, whose question led to this.
+
+  With `staticHeaders: true` and CSP on, also pass `--asset dist/_headers.json`. Without it, the executable sends prerendered pages without their Content Security Policy (CSP). The standalone server, compiled or not, now logs a warning at startup when CSP is on, the app has prerendered pages and that file is missing.
+
+- **Prerendered pages keep their CSP with a custom `build.client`.** With `staticHeaders: true`, the server looked for `_headers.json` next to the client directory instead of in the build output directory, so with a client directory such as `./assets/client/` it sent the pages without their CSP. If you worked around this by copying the file next to the client directory, deploy the original at the top of the build output (`dist/_headers.json`) instead: the server now reads it from there and ignores the copy.
+
+### Changed
+
+- **The README names two limits of the unhandled rejection handling.** It explains when the protection ends while a process that runs a standalone and a middleware build shuts down, and why your own listener needs `process.on` instead of `once`. Thanks to @sapeya-dev (#126).
+
 ## 1.6.1 - 2026-12-23
 
 ### Fixed

@@ -154,10 +154,10 @@ export default function createIntegration(
           config.build.server,
           config.build.serverEntry,
         );
-        if (!routeToHeaders?.size || !config.security.csp) return;
+        if (!userOptions.staticHeaders || !config.security.csp) return;
 
         const headersValue: StaticHeaders = [];
-        for (const [pathname, { headers, route }] of routeToHeaders) {
+        for (const [pathname, { headers, route }] of routeToHeaders ?? []) {
           const csp = headers.get("Content-Security-Policy");
           if (csp) {
             headersValue.push({
@@ -168,12 +168,11 @@ export default function createIntegration(
           }
         }
 
-        if (headersValue.length) {
-          await writeHeadersJson(
-            new URL(STATIC_HEADERS_FILE, config.outDir),
-            headersValue,
-          );
-        }
+        // Written even when empty: a missing file means it was not deployed.
+        await writeHeadersJson(
+          new URL(STATIC_HEADERS_FILE, config.outDir),
+          headersValue,
+        );
       },
     },
   };

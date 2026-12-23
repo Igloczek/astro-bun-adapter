@@ -1,19 +1,18 @@
+import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+
+import type { BaseApp } from "astro/app";
 
 import type { BunAppHeadersJson, Options, StaticHeaders } from "./types.js";
 import { PACKAGE_NAME } from "./config.js";
 
 export const STATIC_HEADERS_FILE = "_headers.json";
 
-export function resolveClientDir(
-  options: Options,
-  entryUrl: string = import.meta.url,
-): string {
-  // `client` is relative to the server output directory, such as "../client",
-  // and `server` is that directory's name. Walk file-system paths, not URLs:
-  // a name like "my server" is percent-encoded in a URL.
+function resolveServerDir(options: Options, entryUrl: string): string {
+  // `server` is the server output directory's name. Walk file-system paths,
+  // not URLs: a name like "my server" is percent-encoded in a URL.
   const serverFolder = options.server;
   let serverDir = path.dirname(fileURLToPath(entryUrl));
 
@@ -27,6 +26,15 @@ export function resolveClientDir(
     serverDir = parent;
   }
 
+  return serverDir;
+}
+
+export function resolveClientDir(
+  options: Options,
+  entryUrl: string = import.meta.url,
+): string {
+  // `client` is relative to the server output directory, such as "../client".
+  const serverDir = resolveServerDir(options, entryUrl);
   return `${path.resolve(serverDir, options.client)}${path.sep}`;
 }
 
@@ -39,7 +47,10 @@ export function removeBase(pathname: string, base: string) {
 }
 
 export function resolveOutputDir(options: Options): string {
-  return path.dirname(resolveClientDir(options));
+  return path.resolve(
+    resolveServerDir(options, import.meta.url),
+    options.outDir,
+  );
 }
 
 function isHeadersJson(value: unknown): value is BunAppHeadersJson {
@@ -96,6 +107,26 @@ export async function readHeadersJson(
     );
     return undefined;
   }
+}
+
+/**
+ * Prerendered pages get their CSP only from `_headers.json`. The build always
+ * writes it when CSP is on, so an app without the file was deployed without it.
+ */
+export function warnMissingHeaders(
+  app: Pick<BaseApp, "manifest">,
+  options: Options,
+) {
+  const { csp, routes } = app.manifest;
+  const hasPages = routes.some(
+    ({ routeData }) => routeData.prerender && routeData.type === "page",
+  );
+  if (!options.staticHeaders || !csp || !hasPages) return;
+  const outDir = resolveOutputDir(options);
+  if (existsSync(path.join(outDir, STATIC_HEADERS_FILE))) return;
+  console.warn(
+    `[${PACKAGE_NAME}] ${STATIC_HEADERS_FILE} is missing from ${outDir}, so prerendered pages are sent without their Content Security Policy (CSP). Deploy it with the rest of the build output. With \`bun compile\`, embed it, such as with \`--asset dist/${STATIC_HEADERS_FILE}\`.`,
+  );
 }
 
 export async function writeHeadersJson(output: URL, value: StaticHeaders) {

@@ -51,6 +51,8 @@ export interface Options extends UserOptions {
   imageEndpointRoute?: string;
   experimentalDisableStreaming: boolean;
   host: string | boolean;
+  /** Build output directory, relative to the server output directory. */
+  outDir: string;
   port: number;
   reusePort: boolean;
   /** Name of the server output directory, found by walking up at runtime. */

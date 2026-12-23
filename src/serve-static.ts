@@ -33,6 +33,15 @@ function isInside(root: string, candidate: string) {
   return candidate === root || candidate.startsWith(`${root}${path.sep}`);
 }
 
+/**
+ * The directory every served file must be in. Inside a compiled executable,
+ * Bun's `realpath()` keeps the trailing slash of `client`, which `isInside`
+ * would never match.
+ */
+async function realClientRoot(client: string) {
+  return path.resolve(await realpath(client));
+}
+
 async function safePath(root: string, requestPath: string) {
   const relativePath = requestPath.replace(/^[/\\]+/, "");
   const lexicalPath = path.resolve(root, relativePath);
@@ -276,7 +285,7 @@ function decodePathname(value: string) {
 export async function readClientFile(client: string, pathname: string) {
   const fsPath = decodePathname(pathname);
   if (fsPath === undefined || isDotfilePath(fsPath)) return undefined;
-  const root = await realpath(client).catch(() => undefined);
+  const root = await realClientRoot(client).catch(() => undefined);
   const file = root === undefined ? undefined : await safePath(root, fsPath);
   return file?.stat.isFile() ? readFile(file.path) : undefined;
 }
@@ -287,7 +296,7 @@ export function createStaticHandler(
   headersMap: StaticHeaders | undefined,
 ) {
   const client = resolveClientDir(options);
-  const clientRoot = realpath(client);
+  const clientRoot = realClientRoot(client);
   const flatPages = writesFlatPages(app);
   const pageFiles = pageFilesLookup(app);
   const staticHeadersFor = staticHeadersLookup(headersMap);

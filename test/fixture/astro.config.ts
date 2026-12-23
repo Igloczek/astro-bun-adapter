@@ -68,6 +68,9 @@ export default defineConfig({
     ...(process.env.FIXTURE_SERVER_DIR
       ? { server: `./${process.env.FIXTURE_SERVER_DIR}/` }
       : {}),
+    ...(process.env.FIXTURE_CLIENT_DIR
+      ? { client: process.env.FIXTURE_CLIENT_DIR }
+      : {}),
     format:
       process.env.FIXTURE_BUILD_FORMAT === "preserve"
         ? "preserve"

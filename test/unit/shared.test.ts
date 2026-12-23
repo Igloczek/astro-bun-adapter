@@ -4,7 +4,11 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { readHeadersJson, resolveClientDir } from "../../src/shared.ts";
+import {
+  readHeadersJson,
+  resolveClientDir,
+  warnMissingHeaders,
+} from "../../src/shared.ts";
 import type { Options } from "../../src/types.ts";
 
 const directories: string[] = [];
@@ -88,5 +92,72 @@ describe("client directory", () => {
         entry.href,
       ),
     ).toThrow('Could not find the server directory "server"');
+  });
+});
+
+describe("missing static headers warning", () => {
+  const page = { prerender: true, type: "page" };
+
+  async function warnings({
+    staticHeaders = true,
+    csp = {},
+    routes = [page],
+    file,
+  }: {
+    staticHeaders?: boolean;
+    csp?: object | null;
+    routes?: { prerender: boolean; type: string }[];
+    file?: string;
+  } = {}) {
+    const { directory } = await outputDirectory();
+    if (file !== undefined)
+      await writeFile(path.join(directory, "_headers.json"), file);
+    // Resolved from `src/shared.ts`, whose server directory is `src`.
+    const outDir = path.relative(
+      path.resolve(import.meta.dir, "../../src"),
+      directory,
+    );
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      warnMissingHeaders(
+        {
+          manifest: {
+            csp: csp ?? undefined,
+            routes: routes.map((routeData) => ({ routeData })),
+          },
+        } as unknown as Parameters<typeof warnMissingHeaders>[0],
+        { outDir, server: "src", staticHeaders } as Options,
+      );
+      return { directory, messages: warn.mock.calls.map(String) };
+    } finally {
+      warn.mockRestore();
+    }
+  }
+
+  test("says what is missing and what to change", async () => {
+    const { directory, messages } = await warnings();
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toContain(`_headers.json is missing from ${directory}`);
+    expect(messages[0]).toContain("Content Security Policy");
+    expect(messages[0]).toContain("--asset dist/_headers.json");
+  });
+
+  test.each([
+    ["the file exists", { file: "[]" }],
+    ["the file is invalid, which is logged already", { file: "{" }],
+    ["staticHeaders is off", { staticHeaders: false }],
+    ["CSP is off", { csp: null }],
+    [
+      "no page is prerendered",
+      {
+        routes: [
+          { prerender: false, type: "page" },
+          { prerender: true, type: "endpoint" },
+          { prerender: true, type: "redirect" },
+        ],
+      },
+    ],
+  ])("stays quiet when %s", async (_, input) => {
+    expect((await warnings(input)).messages).toEqual([]);
   });
 });

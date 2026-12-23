@@ -40,6 +40,7 @@ async function runConfigSetup(
         server: new URL("file:///project/dist/server/"),
       },
       cacheDir: new URL("file:///project/node_modules/.astro/"),
+      outDir: new URL("file:///project/dist/"),
       root: new URL("file:///project/"),
       image: { endpoint },
       server: { host: false, port: 4321 },
