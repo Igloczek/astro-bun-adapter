@@ -10,6 +10,7 @@ import * as config from "virtual:igloczek-astro-bun-adapter:config";
 import { PACKAGE_NAME } from "./runtime-env.js";
 import { isWorker, shutdownTimeout, stopWithSupervisor } from "./worker.js";
 import type { Options } from "./types.js";
+import { stopSurvivingOnceDrained } from "./unhandled-rejections.js";
 
 if (isWorker) stopWithSupervisor();
 
@@ -58,12 +59,18 @@ const drain = (signal: NodeJS.Signals) => {
   }
   // While the app is still loading, the server never starts (below), and
   // the process exits once the app's own handler and loading finish.
-  void stopServer?.().then(() => {
+  const drained = stopServer?.();
+  if (!drained) return;
+  if (appHandlesSignal) {
     // An app that handles the signal too owns the rest of its cleanup, so
-    // the process exits once that finishes, within the timeout. Otherwise
-    // nothing is left to wait for, open connections included.
-    if (!appHandlesSignal) process.exit(process.exitCode ?? 0);
-  });
+    // the process exits once that finishes, within the timeout. A cleanup
+    // that fails after the drain must end the process instead of leaving it
+    // to wait for the timeout.
+    void stopSurvivingOnceDrained(drained);
+  } else {
+    // Nothing is left to wait for, open connections included.
+    void drained.then(() => process.exit(process.exitCode ?? 0));
+  }
 };
 if (standalone) {
   process.prependListener("SIGINT", drain);

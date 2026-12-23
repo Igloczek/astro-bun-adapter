@@ -160,6 +160,7 @@ async function testPreview() {
   const process = startPreview(port, site, { ADAPTER_MODE: "standalone" });
   const response = await waitFor(`http://127.0.0.1:${port}/`);
   assert.equal(response.headers.get("x-adapter-preview"), "active");
+  await assertSurvivesRejections(`http://127.0.0.1:${port}`);
   const worker = (await (
     await fetch(`http://127.0.0.1:${port}/api/worker`)
   ).json()) as {
@@ -571,6 +572,266 @@ async function testSignalDuringStartup() {
       await server.exited;
     }
   }
+}
+
+/** Sends part of a form body, then closes the connection. */
+async function leaveDuringBody(baseUrl: string) {
+  const { host, hostname, port } = new URL(baseUrl);
+  const closed = Promise.withResolvers<void>();
+  const socket = await Bun.connect({
+    hostname,
+    port: Number(port),
+    socket: {
+      data() {},
+      close: () => closed.resolve(),
+    },
+  });
+  socket.write(
+    [
+      "POST /rejections/body HTTP/1.1",
+      `Host: ${host}`,
+      `Origin: ${baseUrl}`,
+      "Content-Type: application/x-www-form-urlencoded",
+      "Content-Length: 100",
+      "",
+      "name=1",
+    ].join("\r\n"),
+  );
+  await Bun.sleep(100);
+  socket.terminate();
+  await closed.promise;
+}
+
+/**
+ * A promise that a route leaves unhandled must not end the process: another
+ * visitor's response in flight completes and the next request is answered.
+ */
+async function assertSurvivesRejections(baseUrl: string) {
+  // Bun repeats a request that fails on a reused connection.
+  const get = (route: string) =>
+    fetch(`${baseUrl}${route}`, { keepalive: false });
+  for (const [name, request] of [
+    [
+      "a rejection nobody awaits",
+      async () => {
+        const response = await get("/rejections/unawaited");
+        assert.equal(response.status, 200);
+        assert.equal(await response.text(), "answered");
+      },
+    ],
+    [
+      "two loads awaited in turn",
+      async () => {
+        const response = await get("/rejections/in-turn");
+        await response.arrayBuffer();
+        assert.equal(response.status, 500);
+      },
+    ],
+    [
+      "a promise in a template inside a layout that awaits",
+      async () => {
+        // This page fails: as a cut-off 200 or, on Bun 1.4.5, a reset.
+        await get("/rejections/template")
+          .then((response) => response.arrayBuffer())
+          .catch(() => undefined);
+      },
+    ],
+    [
+      "a client that leaves while its body is read",
+      () => leaveDuringBody(baseUrl),
+    ],
+  ] as const) {
+    const other = await get("/api/slow");
+    assert.equal(other.status, 200, name);
+    await request();
+    assert.equal(
+      await other.text(),
+      "started finished",
+      `another visitor's response must complete after ${name}`,
+    );
+    const next = await get("/api/worker");
+    assert.equal(next.status, 200, `the next request after ${name}`);
+    await next.arrayBuffer();
+  }
+}
+
+const REJECTION_LOG = /Unhandled promise rejection; the server keeps running/g;
+
+function assertRejectionsLogged(stderr: string, rounds = 1) {
+  assert.equal(
+    stderr.match(REJECTION_LOG)?.length,
+    4 * rounds,
+    "every unhandled rejection must be logged once",
+  );
+  for (const reason of [
+    "fixture: unawaited promise",
+    "fixture: second load",
+    "fixture: template promise",
+    "The connection was closed",
+  ]) {
+    assert.ok(stderr.includes(reason), `the log must show "${reason}"`);
+  }
+}
+
+/** Runs `check` against one server process, then stops it with SIGTERM. */
+async function withRejectionServer(
+  script: string,
+  env: Record<string, string>,
+  exitCode: number,
+  check: (baseUrl: string) => Promise<void>,
+) {
+  const port = await reservePort();
+  const server = startWorkers(script, port, env, "pipe");
+  const stderr = readStderr(server);
+  try {
+    await waitFor(`http://127.0.0.1:${port}/api/worker`);
+    await check(`http://127.0.0.1:${port}`);
+    server.kill("SIGTERM");
+    assert.equal(await waitForExitCode(server), exitCode);
+  } finally {
+    server.kill("SIGKILL");
+    await server.exited;
+  }
+  return stderr;
+}
+
+async function testStandaloneRejections() {
+  const entry = "dist/server/entry.mjs";
+  // A rejection that was logged must not make a later clean stop a failure.
+  assertRejectionsLogged(
+    await withRejectionServer(entry, {}, 0, assertSurvivesRejections),
+  );
+
+  // The app's own listener decides, and the adapter adds nothing to it.
+  let stderr = await withRejectionServer(
+    entry,
+    { FIXTURE_REJECTION_POLICY: "log" },
+    0,
+    assertSurvivesRejections,
+  );
+  assert.equal(stderr.match(/^app listener: /gm)?.length, 4);
+  assert.doesNotMatch(stderr, REJECTION_LOG);
+  stderr = await withRejectionServer(
+    entry,
+    { FIXTURE_REJECTION_POLICY: "rethrow" },
+    1,
+    async (baseUrl) => {
+      await fetch(`${baseUrl}/rejections/unawaited`).catch(() => undefined);
+      await waitForRefused(baseUrl);
+    },
+  );
+  assert.match(stderr, /^app listener: fixture: unawaited promise$/m);
+
+  // Cleanup that fails once requests are drained ends the process at once.
+  await writeFile(cleanupLog, "");
+  stderr = await withRejectionServer(
+    entry,
+    { FIXTURE_CLEANUP_LOG: cleanupLog, FIXTURE_CLEANUP_REJECTS: "1" },
+    1,
+    async (baseUrl) => {
+      await (await fetch(`${baseUrl}/rejections/unawaited`)).arrayBuffer();
+    },
+  );
+  assert.match(stderr, /fixture: cleanup failed/);
+
+  // Two standalone builds in one process stop on the same signal: the one that
+  // drains first must leave the other's requests protected.
+  await cp(path.join(site, "dist"), path.join(site, "dist-sibling"), {
+    recursive: true,
+  });
+  await writeFile(
+    path.join(site, "two-standalone.ts"),
+    `await import("./dist/server/entry.mjs");
+process.env.PORT = process.env.SIBLING_PORT;
+await import("./dist-sibling/server/entry.mjs");
+`,
+  );
+  for (const busy of ["first", "sibling"]) {
+    const siblingPort = await reservePort();
+    let late: Promise<string> | undefined;
+    stderr = await withRejectionServer(
+      "two-standalone.ts",
+      { SIBLING_PORT: String(siblingPort) },
+      0,
+      async (baseUrl) => {
+        const siblingUrl = `http://127.0.0.1:${siblingPort}`;
+        await (await waitFor(`${siblingUrl}/api/worker`)).arrayBuffer();
+        const response = await fetch(
+          `${busy === "first" ? baseUrl : siblingUrl}/rejections/late`,
+        );
+        late = response.text();
+      },
+    );
+    assert.equal(
+      await late,
+      "started finished",
+      `the ${busy} server's response must complete while the process stops`,
+    );
+    assert.equal(stderr.match(REJECTION_LOG)?.length, 1);
+  }
+
+  // More rejections than the exits the supervisor tolerates in a minute.
+  stderr = await withRejectionServer(
+    "supervisor.ts",
+    { FIXTURE_WORKER_SCRIPT: entry },
+    0,
+    async (baseUrl) => {
+      await Promise.all([
+        assertSurvivesRejections(baseUrl),
+        assertSurvivesRejections(baseUrl),
+      ]);
+    },
+  );
+  assertRejectionsLogged(stderr, 2);
+  assert.doesNotMatch(stderr, /restarting|keep exiting/);
+}
+
+async function testMiddlewareRejections() {
+  assertRejectionsLogged(
+    await withRejectionServer(
+      "custom-server.ts",
+      {},
+      0,
+      assertSurvivesRejections,
+    ),
+  );
+
+  // Two builds in one process each carry a copy of the adapter.
+  await cp(path.join(site, "dist"), path.join(site, "dist-second"), {
+    recursive: true,
+  });
+  await writeFile(
+    path.join(site, "two-builds.ts"),
+    `import { handler as first } from "./dist/server/entry.mjs";
+import { handler as second } from "./dist-second/server/entry.mjs";
+
+let requests = 0;
+Bun.serve({
+  hostname: process.env.HOST,
+  port: Number(process.env.PORT),
+  fetch: (request) => (requests++ % 2 ? second : first)(request),
+});
+process.on("SIGTERM", () => process.exit(0));
+`,
+  );
+  assertRejectionsLogged(
+    await withRejectionServer("two-builds.ts", {}, 0, assertSurvivesRejections),
+  );
+
+  // Until the first request, a rejection is a failed startup.
+  await writeFile(
+    path.join(site, "failing-server.ts"),
+    `async function main() {
+  await import("./dist/server/entry.mjs");
+  throw new Error("fixture: startup failed");
+}
+void main();
+`,
+  );
+  const failing = startWorkers("failing-server.ts", 0, {}, "pipe");
+  const stderr = readStderr(failing);
+  assert.equal(await waitForExitCode(failing), 1);
+  assert.match(await stderr, /fixture: startup failed/);
 }
 
 async function testRejectRemovedTls() {
@@ -1172,6 +1433,7 @@ async function testStandalone() {
   await testOrphanedDuringInit();
   await testAppCleanupOnShutdown();
   await testSignalDuringStartup();
+  await testStandaloneRejections();
   await testRejectRemovedTls();
 
   const relocated = path.join(site, "relocated-dist");
@@ -2121,6 +2383,7 @@ try {
   await testMiddleware();
   await testEntryTypes();
   await testMiddlewareWorkers();
+  await testMiddlewareRejections();
 
   await run(["bunx", "astro", "build"], site, {
     ADAPTER_MODE: "standalone",

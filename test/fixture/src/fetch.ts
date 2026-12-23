@@ -10,6 +10,15 @@ logAppModule("fetch");
 // still notice a lost supervisor while it waits.
 if (process.env.FIXTURE_SLOW_INIT) await Bun.sleep(10_000);
 
+// An app's own policy for rejections nobody handles.
+const rejectionPolicy = process.env.FIXTURE_REJECTION_POLICY;
+if (rejectionPolicy) {
+  process.on("unhandledRejection", (reason) => {
+    console.error(`app listener: ${(reason as Error).message}`);
+    if (rejectionPolicy === "rethrow") throw reason;
+  });
+}
+
 // App-owned cleanup on shutdown, like closing a job queue: the server must
 // let it finish instead of exiting once HTTP requests are drained.
 // `once` listeners remove themselves before they run, and an exit code the
@@ -20,6 +29,11 @@ if (cleanupLog) {
   process[listen]("SIGTERM", () => {
     setTimeout(() => {
       appendFileSync(cleanupLog, "cleaned up\n");
+      if (process.env.FIXTURE_CLEANUP_REJECTS) {
+        // What the cleanup failed to close keeps the process alive.
+        setInterval(() => {}, 1000);
+        void Promise.reject(new Error("fixture: cleanup failed"));
+      }
       if (process.env.FIXTURE_CLEANUP_EXIT_CODE) {
         process.exitCode = Number(process.env.FIXTURE_CLEANUP_EXIT_CODE);
       }

@@ -144,6 +144,21 @@ await supervise({
 
 Start it with `bun ./supervisor.ts`. Give `command` the server executable and its arguments directly: the supervisor signals its direct children, and workers monitor their parent. It starts `workers` copies of `command` (Linux only; one elsewhere), restarts any that exit, forwards `SIGTERM` and `SIGINT` to them, and kills those still running after `shutdownTimeout` seconds (default `60`). Each worker finishes its own requests: the standalone server does that itself, and a custom server needs `SIGTERM` and `SIGINT` handlers like those above. Workers share the port through `options.reusePort`, which is `true` in every process `supervise()` starts.
 
+## Unhandled promise rejections
+
+When a route leaves a promise rejection unhandled, Bun's default is to exit, which drops every other request in flight. From the first request that the app handles, the adapter logs the error and keeps the server running instead, in both modes. Until then the process still exits, so a failed startup isn't hidden: in your own server, finish startup before you call `Bun.serve()`.
+
+This covers the whole process, background jobs included, also if you start Bun with `--unhandled-rejections=throw`. To decide yourself, add a listener. The adapter then does nothing, and this one exits:
+
+```ts
+process.on("unhandledRejection", (reason) => {
+  console.error(reason);
+  process.exit(1);
+});
+```
+
+If your app or server has its own shutdown handler, catch its errors and call `process.exit(1)`. Otherwise a cleanup that fails may only be logged, and the process may exit with code `0`, or not exit until it is killed or reaches `shutdownTimeout`. Uncaught exceptions, such as an error thrown in a timer, still end the process.
+
 ## Behind a reverse proxy
 
 Add your public domain to Astro's [`security.allowedDomains`](https://docs.astro.build/en/reference/configuration-reference/#securityalloweddomains). Without it, `Astro.url` reports `localhost` and form posts fail Astro's origin check.
