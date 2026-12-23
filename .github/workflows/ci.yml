@@ -3,6 +3,18 @@ name: CI
 on:
   push:
     branches: [main]
+    # Not on pull_request: branch protection requires these jobs, so a pull
+    # request that touches only these paths would wait for them forever.
+    paths-ignore:
+      - ".agent/**"
+      - ".github/ISSUE_TEMPLATE/**"
+      - ".github/triage.md"
+      - "docs/**"
+      - "AGENTS.md"
+      - "CHANGELOG.md"
+      - "CONTRIBUTING.md"
+      - "README.md"
+      - "SECURITY.md"
   pull_request:
   workflow_dispatch:
 
@@ -17,9 +29,12 @@ jobs:
   quality:
     name: Quality and package
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
@@ -43,6 +58,7 @@ jobs:
     # change when the supported Bun or Astro versions do.
     name: Integration (${{ matrix.target }})
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -61,6 +77,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
