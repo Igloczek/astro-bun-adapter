@@ -14,8 +14,21 @@
     {
       "id": "original",
       "summary": "Static files and prerendered pages return 404 in a server compiled with bun compile",
-      "status": "open",
-      "commit": "61c6cb4053e579e89ca5456bf577d96a793148a2"
+      "status": "test-passing",
+      "commit": "61c6cb4053e579e89ca5456bf577d96a793148a2",
+      "evidence": {
+        "at": "2026-12-23T09:30:55Z",
+        "by": "Build #122",
+        "test": "test/fixture packed app, testCompiledServer in scripts/integration.ts: builds with `bun compile ./dist/server/entry.mjs --asset dist/client`, moves the build away and requests a public file, prerendered pages and local images"
+      },
+      "log": [
+        {
+          "status": "test-passing",
+          "at": "2026-12-23T09:30:55Z",
+          "by": "Build #122",
+          "test": "test/fixture packed app, testCompiledServer in scripts/integration.ts: builds with `bun compile ./dist/server/entry.mjs --asset dist/client`, moves the build away and requests a public file, prerendered pages and local images"
+        }
+      ]
     }
   ],
   "positions": [],
@@ -32,6 +45,11 @@
       "at": "2026-12-23T09:30:51Z",
       "by": "Build #122",
       "action": "item commit original"
+    },
+    {
+      "at": "2026-12-23T09:30:55Z",
+      "by": "Build #122",
+      "action": "item set original"
     }
   ]
 }
