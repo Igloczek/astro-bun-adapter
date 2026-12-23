@@ -33,6 +33,14 @@
       "by": "workflow:0ca8261bf480d876568da3cd354e6ce2",
       "text": "Early measurements suggest that Bun 1.5 improves startup time and memory use for an Astro server, most of all when it is compiled ahead of time, but that compiling does not improve throughput once the server is warm. The full answer waits for the static-file fix for compiled servers or the maintainer's own Astro results. Static files returning 404 in a compiled server is a separate bug with its own issue.",
       "evidence": "Small test app (Astro 7.5.3, adapter 1.5.2, one simple page, load generator on the same machine, so indicative only), on Bun 1.4.5, Bun 1.5.0 and Bun 1.5.0 compiled. Median time to first response: 96, 83 and 16 ms. Memory after 12,000 requests: 83-97, 59-62 and 40-54 MB. Warm requests per second: 2230, 2332 and 1999; the gap between 1.4.5 and 1.5.0 is within the spread of the runs. The compiled figures come from a build with the static-file bug patched: with Bun's documented command for Astro, public files and prerendered pages returned 404, and removing a trailing slash from the client directory path fixed both. Bun's docs mark ahead-of-time compilation as experimental and its release post has no Astro figures. A minimal EmDash site with SQLite also compiled with that patch and answered three basic requests; its admin UI, uploads, sandboxed plugins and Railway were not tested."
+    },
+    {
+      "at": "2026-12-23T09:45:37Z",
+      "by": "workflow:042c8d1f72c98c33288826722358e6b0",
+      "text": "Yes, Bun 1.5 can bring a big improvement for an Astro server, mainly when the app is compiled ahead of time with `bun compile`: in our test it started several times faster and used less memory. It also used less CPU on a render-heavy page, with no clear CPU difference on light routes once warm. Upgrading to Bun 1.5 without compiling is a smaller gain. Compiling a standalone app that has public files or prerendered pages needs adapter 1.6.2 or newer. Bun still calls ahead-of-time compilation experimental. The full EmDash feature set and Railway are untested, so a compiled build should be tried outside production first.",
+      "evidence": "Small synthetic app (Astro 7.5.3, released adapter 1.6.2, unpatched) on one busy Linux x64 machine with the load generator on the same machine, so the figures are indicative only. Order: Bun 1.4.5, Bun 1.5.0, Bun 1.5.0 compiled. Median startup in two runs: 179-192, 123-154 and 23-31 ms. Memory after start: 57-58, 47-48 and 36-37 MB; after 24,000 requests to a page rendering 200 rows: 74, 68 and 58 MB. Median server CPU time per 4,000 requests to that page: about 3,340, 3,160 and 2,345 ms. On a tiny page the warm CPU ranges overlapped; on a JSON route compiled and uncompiled Bun 1.5.0 were close. Compiled with the command Bun documents for Astro (https://bun.com/docs/compiler/libraries), the app served its public file, prerendered page, rendered page and API route. That page also calls ahead-of-time compilation experimental. Bun's release post (https://bun.com/blog/bun-v1.5) reports faster startup and lower memory for other compiled servers; we found no Astro benchmark in it. Not tested: EmDash on 1.6.2 (an earlier minimal EmDash site compiled and answered basic requests on a patched older build), Railway, and Sharp image resizing in a compiled app.",
+      "newEvidence": "The measurements were repeated on the released adapter 1.6.2 without patches, with a render-heavy page, a tiny page and a JSON route instead of one simple page. Compiling used about 25% less CPU than uncompiled Bun 1.5.0 on the render-heavy page after warm-up, so the earlier statement that compiling does not help once warm holds only for light routes. The large memory drop under load from upgrading alone did not reproduce: Bun 1.5.0 was level with 1.4.5 after 8,000 requests and about 6 MB lower after 24,000. The static-file fix the answer waited for is released in v1.6.2.",
+      "replaces": "Early measurements suggest that Bun 1.5 improves startup time and memory use for an Astro server, most of all when it is compiled ahead of time, but that compiling does not improve throughput once the server is warm. The full answer waits for the static-file fix for compiled servers or the maintainer's own Astro results. Static files returning 404 in a compiled server is a separate bug with its own issue."
     }
   ],
   "flags": [],
@@ -78,6 +86,11 @@
       "at": "2026-12-23T09:34:47Z",
       "by": "workflow:042c8d1f72c98c33288826722358e6b0",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-23T09:45:37Z",
+      "by": "workflow:042c8d1f72c98c33288826722358e6b0",
+      "action": "position"
     }
   ],
   "pending": {
