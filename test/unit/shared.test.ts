@@ -8,6 +8,7 @@ import {
   readHeadersJson,
   resolveClientDir,
   warnMissingHeaders,
+  writeHeadersJson,
 } from "../../src/shared.ts";
 import type { Options } from "../../src/types.ts";
 
@@ -61,6 +62,15 @@ describe("static headers manifest", () => {
     } finally {
       warn.mockRestore();
     }
+  });
+
+  test("is written when the output directory doesn't exist yet", async () => {
+    const { url } = await outputDirectory();
+    const outDir = new URL("build output/dist/", url);
+    const headers = [{ key: "Content-Security-Policy", value: "x" }];
+    const value = [{ pathname: "/docs", file: "/docs/index.html", headers }];
+    await writeHeadersJson(new URL("_headers.json", outDir), value);
+    expect(await readHeadersJson(outDir)).toEqual(value);
   });
 
   test("rejects malformed or unexpected data", async () => {
