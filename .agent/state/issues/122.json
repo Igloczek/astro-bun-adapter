@@ -14,7 +14,8 @@
     {
       "id": "original",
       "summary": "Static files and prerendered pages return 404 in a server compiled with bun compile",
-      "status": "open"
+      "status": "open",
+      "commit": "61c6cb4053e579e89ca5456bf577d96a793148a2"
     }
   ],
   "positions": [],
@@ -26,6 +27,11 @@
       "at": "2026-12-22T23:36:14Z",
       "by": "workflow:0ca8261bf480d876568da3cd354e6ce2",
       "action": "init"
+    },
+    {
+      "at": "2026-12-23T09:30:51Z",
+      "by": "Build #122",
+      "action": "item commit original"
     }
   ]
 }
