@@ -7,9 +7,9 @@
   "reporter": "jesseagleboy",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:0ca8261bf480d876568da3cd354e6ce2",
-    "since": "2026-12-22T23:27:11Z",
-    "from": "workflow:22b4b43a5a3bc2126dac534a84d500c2"
+    "name": "workflow:042c8d1f72c98c33288826722358e6b0",
+    "since": "2026-12-23T09:34:47Z",
+    "from": "workflow:0ca8261bf480d876568da3cd354e6ce2"
   },
   "resolution": "answer",
   "problem": "Question: does Bun 1.5, with AOT or any other updates, bring any big improvements for an Astro + Bun server? The reporter wants to know what is new between the two.",
@@ -73,6 +73,11 @@
       "at": "2026-12-22T23:36:10Z",
       "by": "workflow:0ca8261bf480d876568da3cd354e6ce2",
       "action": "split aot-static-404 to #122"
+    },
+    {
+      "at": "2026-12-23T09:34:47Z",
+      "by": "workflow:042c8d1f72c98c33288826722358e6b0",
+      "action": "claim"
     }
   ],
   "pending": {
