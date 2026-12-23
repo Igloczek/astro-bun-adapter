@@ -14,7 +14,8 @@
     {
       "id": "original",
       "summary": "Three clean-ups in the test scripts; nothing that ships changes: scripts/integration.ts testPreview can leave the preview process running when a check fails; waitFor gives astro preview only 5 seconds to start; test/unit/release-version.test.ts fails when the checkout path contains a space.",
-      "status": "open"
+      "status": "open",
+      "commit": "1464e5a602a83ed3ddd7853dc5c9119ced6c917b"
     }
   ],
   "positions": [],
@@ -26,6 +27,11 @@
       "at": "2026-12-23T08:31:59Z",
       "by": "Chief of staff (daily sweep)",
       "action": "init"
+    },
+    {
+      "at": "2026-12-23T10:31:05Z",
+      "by": "Build #123",
+      "action": "item commit original"
     }
   ]
 }
