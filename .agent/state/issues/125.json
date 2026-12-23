@@ -20,7 +20,14 @@
       "status": "open"
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-23T04:56:14Z",
+      "by": "workflow:86954821902c47634faa3519641662ff",
+      "text": "Both limits belong in the README section \"Unhandled promise rejections\". A contributor has said they will write the change, so we wait for their pull request and review it rather than start our own build.",
+      "evidence": "README.md on main (343f680) mentions neither limit. src/unhandled-rejections.ts and local probes on Bun 1.5.0 support both: after the standalone drain, an unhandled rejection ended the process with another server's request still in flight, and a prependOnceListener listener could be joined by the adapter's own log of the same error, while process.on was not. sapeya-dev offered to make the change: https://github.com/Igloczek/astro-bun-adapter/issues/125#issuecomment-7979928075"
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -34,6 +41,11 @@
       "at": "2026-12-23T04:54:02Z",
       "by": "workflow:86954821902c47634faa3519641662ff",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-23T04:56:14Z",
+      "by": "workflow:86954821902c47634faa3519641662ff",
+      "action": "position"
     }
   ]
 }
