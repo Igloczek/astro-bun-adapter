@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { writeFile } from "node:fs/promises";
+import { stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -10,7 +10,10 @@ import { PACKAGE_NAME } from "./config.js";
 
 export const STATIC_HEADERS_FILE = "_headers.json";
 
-function resolveServerDir(options: Options, entryUrl: string): string {
+export function resolveServerDir(
+  options: Options,
+  entryUrl: string = import.meta.url,
+): string {
   // `server` is the server output directory's name. Walk file-system paths,
   // not URLs: a name like "my server" is percent-encoded in a URL.
   const serverFolder = options.server;
@@ -38,6 +41,20 @@ export function resolveClientDir(
   return `${path.resolve(serverDir, options.client)}${path.sep}`;
 }
 
+export function isInside(root: string, candidate: string) {
+  return candidate === root || candidate.startsWith(`${root}${path.sep}`);
+}
+
+/** Whether two paths are one file, also when only their letter case differs. */
+export async function isSameFile(first: string, second: string) {
+  const [a, b] = await Promise.all(
+    [first, second].map((file) =>
+      stat(file, { bigint: true }).catch(() => undefined),
+    ),
+  );
+  return a !== undefined && a.dev === b?.dev && a.ino === b.ino;
+}
+
 /** Strips Astro's `base` from a URL path that starts with it. */
 export function removeBase(pathname: string, base: string) {
   const prefix = base.replace(/\/$/, "");
@@ -47,10 +64,7 @@ export function removeBase(pathname: string, base: string) {
 }
 
 export function resolveOutputDir(options: Options): string {
-  return path.resolve(
-    resolveServerDir(options, import.meta.url),
-    options.outDir,
-  );
+  return path.resolve(resolveServerDir(options), options.outDir);
 }
 
 function isHeadersJson(value: unknown): value is BunAppHeadersJson {

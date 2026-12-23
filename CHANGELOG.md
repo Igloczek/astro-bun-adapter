@@ -2,6 +2,27 @@
 
 All notable changes are documented here. This project follows Semantic Versioning.
 
+## 1.7.0 - 2026-12-23
+
+If you set `build.client` or `build.server` in your Astro config, or an integration sets them for you: update, delete the old build output, rebuild and deploy again. Delete the old output where the app is deployed too, because a new build or deployment doesn't always remove old files. With the default directories, sites keep working as before.
+
+### Breaking
+
+- **The build stops when server files would end up inside the client directory.** This happens when `build.client` contains the `build.server` directory, such as `build.client: "./"`, when both are the same directory, even if only their letter case differs, or when a file of the server is written into the client directory, such as with `build.server: "./"` and `build.client: "./chunks/"`. Remove both settings to use the default directories, `./client/` and `./server/`, or set them to separate ones. This applies to standalone and middleware mode. Files that other tools write into the client directory are not checked. The build also stops for some setups that are safe, such as directories that differ only in letter case on a case-sensitive disk, and middleware apps with overlapping directories whose own server and image endpoint never expose the server files. Change the directories there too.
+
+### Security
+
+- **If your client and server directories overlapped, follow the steps in [GHSA-x32x-qhr2-29j7](https://github.com/Igloczek/astro-bun-adapter/security/advisories/GHSA-x32x-qhr2-29j7)**, including purging your caches and replacing your secrets. The default directories aren't affected, unless a custom `chunkFileNames` puts server chunks in a folder that is also named `server`.
+
+### Changed
+
+- **Code and data files are not image sources.** `/_image` answers `404` for files in the client output such as `.js`, `.json` and `.html`.
+- **The generated `_headers.json` is not served** when it is inside the client directory. A file of that name in your own `public/` folder is served as before, unless the build replaces it.
+
+### Fixed
+
+- **The server uses the final `build.client` and `build.server`.** If another integration changed them, it looked for its files in the old directories.
+
 ## 1.6.2 - 2026-12-23
 
 ### Fixed

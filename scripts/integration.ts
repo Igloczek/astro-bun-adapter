@@ -1433,6 +1433,8 @@ async function addClientFiles() {
   await symlink("../server/entry.mjs", path.join(client, "leak.mjs"));
   await symlink("../server/entry.mjs", path.join(client, "leak.svg"));
   await writeFile(path.join(client, "_astro/a b.js"), "export {};\n");
+  await mkdir(path.join(client, "server"));
+  await writeFile(path.join(client, "server/note.txt"), "note\n");
 }
 
 /**
@@ -1443,12 +1445,13 @@ async function addClientFiles() {
 async function withCompiledServer(
   assets: readonly string[],
   check: (baseUrl: string) => Promise<void>,
+  entry = "dist/server/entry.mjs",
 ) {
   await run(
     [
       "bun",
       "compile",
-      "./dist/server/entry.mjs",
+      `./${entry}`,
       ...assets.flatMap((asset) => ["--asset", asset]),
     ],
     site,
@@ -1580,9 +1583,28 @@ async function testEmptyHeadersFile() {
   }
 }
 
+/** Without CSP the build writes no `_headers.json`, so one in there is the app's. */
+async function testOwnHeadersFile() {
+  const own = path.join(site, "public/_headers.json");
+  const content = '{"from":"the app"}';
+  await writeFile(own, content);
+  await run(["bunx", "astro", "build"], site, {
+    ADAPTER_MODE: "standalone",
+    FIXTURE_CLIENT_DIR: "./",
+    FIXTURE_SERVER_DIR: "../app-server",
+    FIXTURE_NO_CSP: "1",
+  });
+  await rm(own);
+  await withRejectionServer("app-server/entry.mjs", {}, 0, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/_headers.json`);
+    assert.equal(response.status, 200, "the app's own _headers.json is public");
+    assert.equal(await response.text(), content);
+  });
+}
+
 /**
- * `build.client` can be anywhere in the build output, but `_headers.json` is
- * always at its top.
+ * `build.client` and `build.server` can be anywhere as long as their files are
+ * not mixed, but `_headers.json` is always at the top of the build output.
  */
 async function testClientDirectories() {
   const assertPageHasPolicy = async (baseUrl: string) => {
@@ -1594,23 +1616,174 @@ async function testClientDirectories() {
       "a prerendered page must keep its CSP with a custom build.client",
     );
   };
-  for (const [clientDir, assets] of [
-    ["./assets/client/", ["dist/assets/client", "dist/_headers.json"]],
-  ] as const) {
+  const layouts: {
+    client: string;
+    server: string;
+    /** Omitted when the layout can't be compiled. */
+    assets?: string[];
+    env?: Record<string, string>;
+  }[] = [
+    {
+      client: "assets/client",
+      server: "server",
+      assets: ["dist/assets/client", "dist/_headers.json"],
+    },
+    { client: ".", server: "../app-server", assets: ["dist"] },
+    {
+      client: "app/client",
+      server: "app",
+      assets: ["dist/app/client", "dist/_headers.json"],
+    },
+    {
+      client: "client",
+      server: "server",
+      assets: ["dist/client", "dist/_headers.json"],
+      env: { FIXTURE_CHUNK_FOLDERS: "1" },
+    },
+    { client: "client", server: ".", env: { FIXTURE_LATE_DIRS: "1" } },
+    {
+      client: "client",
+      server: "app",
+      assets: ["dist/client", "dist/_headers.json"],
+      env: { FIXTURE_LATE_DIRS: "1" },
+    },
+  ];
+  for (const { client, server, assets, env } of layouts) {
     await run(["bunx", "astro", "build"], site, {
       ADAPTER_MODE: "standalone",
-      FIXTURE_CLIENT_DIR: clientDir,
+      FIXTURE_CLIENT_DIR: `./${client}/`,
+      FIXTURE_SERVER_DIR: server,
+      ...env,
     });
-    let stderr = await withRejectionServer(
-      "dist/server/entry.mjs",
-      {},
-      0,
-      assertPageHasPolicy,
+    const clientDir = path.join(site, "dist", client);
+    const serverDir = path.join(site, "dist", server);
+    const pixel = await hashedPixelHref(clientDir);
+    await cp(path.join(clientDir, pixel), path.join(serverDir, "pixel.png"));
+    await symlink(
+      path.join(serverDir, "pixel.png"),
+      path.join(clientDir, "linked.png"),
     );
-    assert.doesNotMatch(stderr, MISSING_HEADERS_LOG, clientDir);
-    if (!canCompile) continue;
-    stderr = await withCompiledServer(assets, assertPageHasPolicy);
-    assert.doesNotMatch(stderr, MISSING_HEADERS_LOG, clientDir);
+    const serverFiles = (
+      await readdir(serverDir, { recursive: true, withFileTypes: true })
+    )
+      .filter((entry) => entry.isFile())
+      .map((entry) => path.join(entry.parentPath, entry.name))
+      .filter((file) => !file.startsWith(clientDir + path.sep));
+    assert.ok(serverFiles.length > 5, `${server} must hold the server files`);
+    if (env?.FIXTURE_CHUNK_FOLDERS)
+      for (const folder of ["client", "server"])
+        assert.ok(existsSync(path.join(serverDir, "chunks/lib", folder)));
+    const outside = new Set(
+      serverFiles
+        .flatMap((file) => [
+          path.relative(serverDir, file),
+          path.relative(path.join(site, "dist"), file),
+          path.basename(file),
+        ])
+        .filter((name) => !name.startsWith("..")),
+    );
+    outside.add("_headers.json");
+    const check = async (baseUrl: string) => {
+      await assertPageHasPolicy(baseUrl);
+      await assertImageLoads(baseUrl, pixel);
+      const names = ["linked.png", ...outside].flatMap((name) => [
+        `/${name}`,
+        `/${name}/`,
+        `/%${name.charCodeAt(0).toString(16)}${name.slice(1)}`,
+      ]);
+      for (const name of names) {
+        const response = await fetch(`${baseUrl}${name}`);
+        await response.arrayBuffer();
+        assert.equal(response.status, 404, `${name} is not a client file`);
+        if (!name.endsWith(".png")) continue;
+        const query = new URLSearchParams({ href: name, w: "1", h: "1" });
+        const image = await fetch(`${baseUrl}/_image?${query}&f=png`);
+        await image.arrayBuffer();
+        assert.equal(image.status, 404, `${name} is not a client image`);
+      }
+    };
+    const entry = path.relative(site, path.join(serverDir, "entry.mjs"));
+    let stderr = await withRejectionServer(entry, {}, 0, check);
+    assert.doesNotMatch(stderr, MISSING_HEADERS_LOG, client);
+    if (!canCompile || !assets) continue;
+    stderr = await withCompiledServer(assets, check, entry);
+    assert.doesNotMatch(stderr, MISSING_HEADERS_LOG, client);
+  }
+
+  // A second copy of the adapter, as a shared config package can bring one.
+  const adapter = "node_modules/@igloczek/astro-bun-adapter";
+  await cp(path.join(site, adapter), path.join(site, "adapter-copy"), {
+    recursive: true,
+  });
+  const config = await readFile(path.join(site, "astro.config.ts"), "utf8");
+  await writeFile(
+    path.join(site, "copy.config.ts"),
+    config.replace(
+      '"@igloczek/astro-bun-adapter"',
+      '"./adapter-copy/dist/index.js"',
+    ),
+  );
+  const same = /build\.client and build\.server are the same directory/;
+  const inside = /The build\.server directory is inside build\.client/;
+  const written = /server file "chunks\/.*" was written inside build\.client/;
+  const mixed = [
+    [".", ".", same],
+    ["app", "app", same],
+    [".", "server", inside],
+    [".", "chunks", inside],
+    ["client", "client/app", inside],
+    ["Client", "client/app", inside],
+    ["App", "app", /differ only in letter case/],
+    ["chunks", ".", written],
+    ["app/chunks", "app", written],
+  ] as const;
+  for (const [client, server, message] of mixed) {
+    await Promise.all(
+      [
+        ["standalone", "astro.config.ts"],
+        ["middleware", "astro.config.ts"],
+        ["standalone", "copy.config.ts"],
+      ].map(async ([mode, configFile], index) => {
+        const build = Bun.spawn(
+          ["bunx", "astro", "build", "--config", configFile!],
+          {
+            cwd: site,
+            env: {
+              ...Bun.env,
+              ADAPTER_MODE: mode,
+              FIXTURE_OUT_DIR: `mixed-${index}`,
+              FIXTURE_CLIENT_DIR: `./${client}/`,
+              FIXTURE_SERVER_DIR: server,
+            },
+            stdout: "pipe",
+            stderr: "pipe",
+          },
+        );
+        const output = await Promise.all([
+          new Response(build.stdout).text(),
+          new Response(build.stderr).text(),
+        ]);
+        const layout = `${client} and ${server}, ${mode}, ${configFile}`;
+        assert.notEqual(await build.exited, 0, `${layout} must not build`);
+        assert.match(output.join(""), message, layout);
+      }),
+    );
+  }
+}
+
+/** A client file with code is never an image source. */
+async function assertCodeIsNotAnImage(baseUrl: string) {
+  for (const source of ["/_astro/a b.js", "/_astro/a b.js?x.svg?y"]) {
+    for (const format of ["png", "svg"]) {
+      const query = new URLSearchParams({ href: source, w: "1", h: "1" });
+      const response = await fetch(`${baseUrl}/_image?${query}&f=${format}`);
+      await response.arrayBuffer();
+      // Astro itself refuses a source that isn't an SVG as SVG with a 403.
+      assert.ok(
+        [403, 404].includes(response.status),
+        `${source} as ${format} must be refused, got ${response.status}`,
+      );
+    }
   }
 }
 
@@ -1626,6 +1799,9 @@ async function testCompiledServer() {
     let response = await fetch(`${baseUrl}/range.txt`);
     assert.equal(response.status, 200, "a public file must be served");
     assert.match(await response.text(), /^0123456789/);
+    response = await fetch(`${baseUrl}/server/note.txt`);
+    assert.equal(response.status, 200, "a public folder can have any name");
+    assert.equal(await response.text(), "note\n");
     for (const page of ["/static", "/static/index.html"]) {
       response = await fetch(`${baseUrl}${page}`);
       assert.equal(response.status, 200, `${page} must be served`);
@@ -1633,6 +1809,7 @@ async function testCompiledServer() {
     }
     await assertImageLoads(baseUrl, pixelHref);
     await assertImageLoads(baseUrl, "/my pixel.png");
+    await assertCodeIsNotAnImage(baseUrl);
 
     await assertEncodedStaticNames(Number(new URL(baseUrl).port));
     await assertPagesAreNotImageSources(baseUrl);
@@ -1740,6 +1917,10 @@ async function testStandalone() {
       response.headers.get("content-security-policy"),
       "a prerendered .html file an on-demand route also matches must get its page's headers",
     );
+
+    response = await fetch(`${runner.baseUrl}/server/note.txt`);
+    assert.equal(response.status, 200, "a public folder can have any name");
+    assert.equal(await response.text(), "note\n");
 
     response = await fetch(`${runner.baseUrl}/range.txt`, { method: "HEAD" });
     assert.equal(response.status, 200);
@@ -2530,6 +2711,8 @@ async function testPrerenderedPages() {
 }
 
 async function testMiddleware() {
+  const script = path.join(site, "dist/client/_astro/a b.js");
+  await writeFile(script, "export {};\n");
   const runner = await startRunner("middleware", "dist/server/entry.mjs");
   try {
     let response = await fetch(`${runner.baseUrl}/`, {
@@ -2550,6 +2733,7 @@ async function testMiddleware() {
     // Read from disk, although this server serves no static files.
     const pixelHref = await hashedPixelHref(path.join(site, "dist/client"));
     await assertImageLoads(runner.baseUrl, pixelHref);
+    await assertCodeIsNotAnImage(runner.baseUrl);
     await assertImageIgnoresHost(runner.baseUrl, pixelHref);
     await assertPagesAreNotImageSources(runner.baseUrl);
     await assertImageRouteIsNotASource(runner.baseUrl, pixelHref);
@@ -2615,6 +2799,7 @@ try {
 
   await testPrerenderedPages();
   await testEmptyHeadersFile();
+  await testOwnHeadersFile();
   await testClientDirectories();
 
   await run(["bunx", "astro", "build"], site, { ADAPTER_MODE: "standalone" });
