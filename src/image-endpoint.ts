@@ -18,6 +18,14 @@ const RELEASING_SERVICES = new Set([
 ]);
 
 let explained = false;
+/** Files over the size limit that the log has named. */
+const explainedFiles = new Set<string>();
+
+interface TooLarge {
+  kind: "too-large";
+  name: string;
+  size: number;
+}
 
 function releasesSources() {
   return RELEASING_SERVICES.has(imageConfig.service.entrypoint);
@@ -33,7 +41,7 @@ async function loadLocalImage(
   requestUrl: URL,
   signal: AbortSignal,
   cleanups: (() => void)[],
-): Promise<LocalImageLoadResult> {
+): Promise<LocalImageLoadResult | TooLarge> {
   if (!URL.canParse(src, requestUrl.origin)) return { kind: "invalid-path" };
   const source = new URL(src, requestUrl.origin);
   if (source.origin !== requestUrl.origin) return { kind: "invalid-path" };
@@ -47,6 +55,9 @@ async function loadLocalImage(
   let buffer: Buffer<ArrayBuffer> | undefined;
   let release: (() => void) | undefined;
   while (!buffer || !release) {
+    if (size > config.imageSourceSizeLimit) {
+      return { kind: "too-large", name: file.name, size };
+    }
     release = await holdSourceBytes(size, signal);
     if (!release) return { kind: "failed" };
     cleanups.push(release);
@@ -68,9 +79,10 @@ async function loadLocalImage(
   return { kind: "loaded", buffer: loaded };
 }
 
-export const GET: APIRoute = async ({ request, logger }) => {
+export const GET: APIRoute = async ({ request, logger, cache }) => {
   const cleanups: (() => void)[] = [];
-  let hasLeft = false;
+  let refusal: Response | undefined;
+  let isImage = false;
   try {
     const response = await handleImageRequest({
       request,
@@ -88,17 +100,36 @@ export const GET: APIRoute = async ({ request, logger }) => {
             `${JSON.stringify(src.slice(0, 200))} is not a file in the client output, so it can't be optimized. To optimize an image that a route renders on demand, use its absolute URL and allow that path in \`image.remotePatterns\`. This is logged once.`,
           );
         }
-        hasLeft = result.kind === "failed";
+        if (result.kind === "too-large") {
+          if (!explainedFiles.has(result.name)) {
+            explainedFiles.add(result.name);
+            logger.warn(
+              `${JSON.stringify(result.name)} in the client output is ${result.size} bytes, over the image source limit of ${config.imageSourceSizeLimit}, so it isn't loaded. Make the file smaller, or raise \`imageSourceSizeLimit\` in the adapter options and rebuild. This is logged once per file.`,
+            );
+          }
+          refusal = new Response("Image source too large", {
+            status: 413,
+            headers: { "Cache-Control": "no-store" },
+          });
+          return { kind: "failed" };
+        }
+        // The visitor left. Without a body, so it is never cached for others.
+        if (result.kind === "failed") {
+          refusal = new Response(null, { status: 500 });
+        }
         return result;
       },
     });
-    // Without a body, so it is never cached for other visitors.
-    return hasLeft ? new Response(null, { status: 500 }) : response;
+    isImage = !refusal && response.ok;
+    return refusal ?? response;
   } catch (error) {
     logger.error(`Could not process image request: ${String(error)}`);
     return new Response("Internal Server Error", { status: 500 });
   } finally {
     // The response has its own copy of a source that is returned unchanged.
     for (const cleanup of cleanups) cleanup();
+    // A route rule for this endpoint is meant for images, not for errors. An
+    // app that composes its own request handler can leave the cache out.
+    if (!isImage && cache?.enabled) cache.set(false);
   }
 };

@@ -335,7 +335,11 @@ export async function findClientImage(options: Options, pathname: string) {
   const file = root === undefined ? undefined : await safePath(root, fsPath);
   if (!file?.stat.isFile()) return undefined;
   if (NOT_AN_IMAGE.test(file.path)) return undefined;
-  return { path: file.path, size: file.stat.size };
+  return {
+    path: file.path,
+    name: path.relative(root!.path, file.path),
+    size: file.stat.size,
+  };
 }
 
 export function createStaticHandler(

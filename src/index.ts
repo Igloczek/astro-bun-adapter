@@ -165,6 +165,15 @@ export default function createIntegration(
             `image.endpoint.entrypoint is "${GENERIC_IMAGE_ENDPOINT}", which requests local images from your own site with the visitor's request headers and marks the result as public. Remove the setting if your site has private pages.`,
           );
         }
+        if (
+          isBuild &&
+          userOptions.imageSourceSizeLimit !== undefined &&
+          astroConfig.image.endpoint.entrypoint !== IMAGE_ENDPOINT
+        ) {
+          logger.warn(
+            `imageSourceSizeLimit only applies to the adapter's own image endpoint, but image.endpoint.entrypoint is "${astroConfig.image.endpoint.entrypoint}". Unless that file uses the adapter's endpoint, the option has no effect.`,
+          );
+        }
         if (isBuild) checkDirectories(astroConfig.build);
         setAdapter(getAdapter(userOptions));
       },

@@ -93,7 +93,15 @@ export default defineConfig({
 
 Keep `pathname` as narrow as possible, and don't list your own site in `image.domains`, which allows every path. Otherwise, use a plain `<img>`.
 
-An `image.endpoint.entrypoint` you set yourself is kept. `astro/assets/endpoint/generic` requests local images from your own site with the visitor's request headers and marks the result as public, so remove that setting if your site has private pages.
+By default, a local file over 10 MB is not loaded: `/_image` answers `413` for it, and the server log names the file and its size. This also covers files that are returned unchanged, such as SVGs. Make the file smaller, or raise the limit in bytes with `imageSourceSizeLimit`:
+
+```ts
+adapter: bun({ mode: "standalone", imageSourceSizeLimit: 25 * 1024 * 1024 });
+```
+
+`0` turns the limit off. The limit applies to images that are rendered on demand: on on-demand pages, in server islands (also on prerendered pages), and with `getImage()` in on-demand endpoints. Images rendered during the build are not limited, nor are remote images or `astro dev`.
+
+An `image.endpoint.entrypoint` you set yourself is kept, and this limit doesn't apply to it. `astro/assets/endpoint/generic` requests local images from your own site with the visitor's request headers and marks the result as public, so remove that setting if your site has private pages.
 
 ## Middleware
 
@@ -189,6 +197,7 @@ Use the address the proxy connects from. For a Docker proxy, find it with `docke
 | `shutdownTimeout`              | `60`        | Seconds the standalone server gets to finish on SIGTERM  |
 | `reusePort`                    | `false`     | Allow multiple Bun processes on one port                 |
 | `bodySizeLimit`                | Bun default | Maximum request body bytes                               |
+| `imageSourceSizeLimit`         | 10 MB       | Maximum bytes of a local image file at runtime           |
 | `idleTimeout`                  | `10`        | Seconds before an idle connection closes                 |
 | `trustedProxies`               | `[]`        | Proxy IPs trusted for `X-Forwarded-For` client addresses |
 | `staticHeaders`                | `false`     | Serve prerendered pages' CSP headers (standalone server) |

@@ -1,6 +1,6 @@
 # Image requests share a limit on source bytes, with no option
 
-**Decision:** in each server process, the adapter's image endpoint holds at most 256 MB of source files over 8 MB at once, and separately at most 64 MB of smaller ones (`src/image-queue.ts`). A larger file than its limit runs alone. Other requests wait in order, and leave the queue when the visitor does. A source is freed as soon as a built-in image service is done with it.
+**Decision:** in each server process, the adapter's image endpoint holds at most 256 MB of source files over 8 MB at once, and separately at most 64 MB of smaller ones (`src/image-queue.ts`). A larger file than its limit runs alone, if `imageSourceSizeLimit` lets it through. Other requests wait in order, and leave the queue when the visitor does. A source is freed as soon as a built-in image service is done with it.
 
 **Why:** the endpoint must give the image service a whole file as a buffer, so memory grew with the file size times the parallel requests. Reading, not decoding, was most of it.
 

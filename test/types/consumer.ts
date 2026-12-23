@@ -15,6 +15,9 @@ import {
 } from "@igloczek/astro-bun-adapter/supervisor";
 
 bun({ mode: "middleware", shutdownTimeout: 30, trustedProxies: ["10.0.0.1"] });
+bun({ mode: "standalone", imageSourceSizeLimit: 25 * 1024 * 1024 });
+// @ts-expect-error `imageSourceSizeLimit` is a number of bytes.
+bun({ mode: "standalone", imageSourceSizeLimit: "25mb" });
 // @ts-expect-error `mode` is required.
 bun({});
 // @ts-expect-error `workers` was removed; use `supervise()`.
