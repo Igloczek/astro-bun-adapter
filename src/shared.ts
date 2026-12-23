@@ -1,6 +1,9 @@
+import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+
+import type { BaseApp } from "astro/app";
 
 import type { BunAppHeadersJson, Options, StaticHeaders } from "./types.js";
 import { PACKAGE_NAME } from "./config.js";
@@ -96,6 +99,26 @@ export async function readHeadersJson(
     );
     return undefined;
   }
+}
+
+/**
+ * Prerendered pages get their CSP only from `_headers.json`. The build always
+ * writes it when CSP is on, so an app without the file was deployed without it.
+ */
+export function warnMissingHeaders(
+  app: Pick<BaseApp, "manifest">,
+  options: Options,
+) {
+  const { csp, routes } = app.manifest;
+  const hasPages = routes.some(
+    ({ routeData }) => routeData.prerender && routeData.type === "page",
+  );
+  if (!options.staticHeaders || !csp || !hasPages) return;
+  const outDir = resolveOutputDir(options);
+  if (existsSync(path.join(outDir, STATIC_HEADERS_FILE))) return;
+  console.warn(
+    `[${PACKAGE_NAME}] ${STATIC_HEADERS_FILE} is missing from ${outDir}, so prerendered pages are sent without their Content Security Policy (CSP). Deploy the file from the build output next to the client directory. With \`bun compile\`, embed it too, such as with \`--asset dist/${STATIC_HEADERS_FILE}\`.`,
+  );
 }
 
 export async function writeHeadersJson(output: URL, value: StaticHeaders) {

@@ -1421,11 +1421,212 @@ async function assertServerIsland(
   }
 }
 
+/** Links out of the client output, and an asset whose name needs encoding. */
+async function addClientFiles() {
+  const client = path.join(site, "dist/client");
+  await symlink("../server/entry.mjs", path.join(client, "leak.mjs"));
+  await symlink("../server/entry.mjs", path.join(client, "leak.svg"));
+  await writeFile(path.join(client, "_astro/a b.js"), "export {};\n");
+}
+
+/**
+ * Compiles the built server with Bun's documented Astro command and runs the
+ * executable. The fixture is moved away meanwhile, so only the embedded files
+ * can answer. Returns what the server logged as a warning or error.
+ */
+async function withCompiledServer(
+  assets: string[],
+  check: (baseUrl: string) => Promise<void>,
+) {
+  await run(
+    [
+      "bun",
+      "compile",
+      "./dist/server/entry.mjs",
+      ...assets.flatMap((asset) => ["--asset", asset]),
+    ],
+    site,
+  );
+  const deployed = path.join(temporary, "compiled");
+  const hidden = path.join(temporary, "hidden-site");
+  await mkdir(deployed);
+  await rename(path.join(site, "entry"), path.join(deployed, "entry"));
+  await rename(site, hidden);
+  const port = await reservePort();
+  const server = Bun.spawn([path.join(deployed, "entry")], {
+    cwd: deployed,
+    env: { ...Bun.env, HOST: "127.0.0.1", PORT: String(port) },
+    stdout: "inherit",
+    stderr: "pipe",
+  });
+  const stderr = readStderr(server);
+  try {
+    await waitFor(`http://127.0.0.1:${port}/api/worker`);
+    await check(`http://127.0.0.1:${port}`);
+    server.kill("SIGTERM");
+    assert.equal(await waitForExitCode(server), 0);
+  } finally {
+    server.kill("SIGKILL");
+    await server.exited;
+    await rename(hidden, site);
+    // The executable is about 100 MB.
+    await rm(deployed, { recursive: true, force: true });
+  }
+  return stderr;
+}
+
+const MISSING_HEADERS_LOG = /_headers\.json is missing from/g;
+
+/** Prerendered pages must not lose their CSP silently. */
+async function testMissingHeadersWarning() {
+  const entry = "dist/server/entry.mjs";
+  const headers = path.join(site, "dist/_headers.json");
+  const checkPage = async (baseUrl: string) => {
+    const response = await fetch(`${baseUrl}/static`);
+    assert.equal(response.status, 200);
+    await response.arrayBuffer();
+  };
+  let stderr = await withRejectionServer(entry, {}, 0, checkPage);
+  assert.doesNotMatch(stderr, MISSING_HEADERS_LOG);
+  await rename(headers, `${headers}.away`);
+  try {
+    stderr = await withRejectionServer(entry, {}, 0, checkPage);
+  } finally {
+    await rename(`${headers}.away`, headers);
+  }
+  assert.equal(stderr.match(MISSING_HEADERS_LOG)?.length, 1);
+}
+
+/** Prerendered pages that get no CSP: each is the only one of its app. */
+const pagesWithoutHeaders = {
+  redirect: `---
+export const prerender = true;
+return Astro.redirect("/");
+---
+`,
+  response: `---
+export const prerender = true;
+return new Response("own response");
+---
+`,
+  "[slug]": `---
+export const prerender = true;
+export const getStaticPaths = () => [];
+---
+<p>no paths</p>
+`,
+};
+
+/**
+ * With CSP and `staticHeaders`, the build writes `_headers.json` even when no
+ * page has headers, so the server never asks for a file that never existed.
+ */
+async function testEmptyHeadersFile() {
+  const results = await Promise.allSettled(
+    Object.entries(pagesWithoutHeaders).map(async ([name, page], index) => {
+      const directory = path.join(temporary, `no-headers-${index}`);
+      const pages = path.join(directory, "src/pages");
+      await mkdir(pages, { recursive: true });
+      await cp(
+        path.join(root, "test/fixture-pages/astro.config.ts"),
+        path.join(directory, "astro.config.ts"),
+      );
+      await writeFile(
+        path.join(directory, "package.json"),
+        JSON.stringify({ private: true, type: "module" }),
+      );
+      await writeFile(path.join(pages, "index.astro"), "<p>on demand</p>\n");
+      await writeFile(path.join(pages, `${name}.astro`), page);
+      await linkModules(path.join(directory, "node_modules"));
+      const astro = path.join(site, "node_modules/astro/bin/astro.mjs");
+      await run(["bun", astro, "build"], directory, {
+        ADAPTER_MODE: "standalone",
+        FIXTURE_TRAILING_SLASH: "ignore",
+        FIXTURE_BUILD_FORMAT: "directory",
+        FIXTURE_BASE: "",
+      });
+      const headers = path.join(directory, "dist/_headers.json");
+      assert.ok(existsSync(headers), `${name}: _headers.json was not written`);
+      assert.equal(await readFile(headers, "utf8"), "[]", name);
+
+      const port = await reservePort();
+      const server = Bun.spawn(["bun", "dist/server/entry.mjs"], {
+        cwd: directory,
+        env: { ...Bun.env, HOST: "127.0.0.1", PORT: String(port) },
+        stdout: "inherit",
+        stderr: "pipe",
+      });
+      const stderr = readStderr(server);
+      try {
+        await waitFor(`http://127.0.0.1:${port}/`);
+        server.kill("SIGTERM");
+        assert.equal(await waitForExitCode(server), 0);
+      } finally {
+        server.kill("SIGKILL");
+        await server.exited;
+      }
+      assert.doesNotMatch(await stderr, /_headers\.json/, name);
+    }),
+  );
+  // Thrown once every server has stopped.
+  for (const result of results) {
+    if (result.status === "rejected") throw result.reason;
+  }
+}
+
+async function testCompiledServer() {
+  if (Bun.semver.order(Bun.version, "1.5.0") < 0) {
+    console.log(
+      `Skipping the compiled server check: Bun ${Bun.version} has no "bun compile" command.`,
+    );
+    return;
+  }
+  const pixelHref = await hashedPixelHref(path.join(site, "dist/client"));
+  let stderr = await withCompiledServer(["dist/client"], async (baseUrl) => {
+    let response = await fetch(`${baseUrl}/range.txt`);
+    assert.equal(response.status, 200, "a public file must be served");
+    assert.match(await response.text(), /^0123456789/);
+    for (const page of ["/static", "/static/index.html"]) {
+      response = await fetch(`${baseUrl}${page}`);
+      assert.equal(response.status, 200, `${page} must be served`);
+      assert.match(await response.text(), /prerendered fixture/);
+    }
+    await assertImageLoads(baseUrl, pixelHref);
+    await assertImageLoads(baseUrl, "/my pixel.png");
+
+    await assertEncodedStaticNames(Number(new URL(baseUrl).port));
+    await assertPagesAreNotImageSources(baseUrl);
+    // Bun leaves symlinks out of the executable; testStandalone covers real ones.
+    await assertImageSymlinkContained(baseUrl, "/leak.svg");
+    for (const refused of ["/leak.mjs", "/leak.svg", "/.secret"]) {
+      response = await fetch(`${baseUrl}${refused}`);
+      await response.arrayBuffer();
+      assert.equal(response.status, 404, `${refused} must be refused`);
+    }
+  });
+
+  // `staticHeaders` are in a file next to the client output, which the
+  // documented command does not embed.
+  assert.equal(
+    stderr.match(MISSING_HEADERS_LOG)?.length,
+    1,
+    "the executable must log once that _headers.json is missing",
+  );
+  assert.match(stderr, /with `--asset dist\/_headers\.json`/);
+  stderr = await withCompiledServer(
+    ["dist/client", "dist/_headers.json"],
+    async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/static`);
+      assert.equal(response.status, 200);
+      await response.arrayBuffer();
+      assert.ok(response.headers.get("content-security-policy"));
+    },
+  );
+  assert.doesNotMatch(stderr, MISSING_HEADERS_LOG);
+}
+
 async function testStandalone() {
   const built = path.join(site, "dist");
-  await symlink("../server/entry.mjs", path.join(built, "client/leak.mjs"));
-  await symlink("../server/entry.mjs", path.join(built, "client/leak.svg"));
-  await writeFile(path.join(built, "client/_astro/a b.js"), "export {};\n");
   await testPreview();
   await testWorkers("dist/server/entry.mjs");
   await testSingleProcessShutdown();
@@ -2373,9 +2574,13 @@ try {
   await run(["bun", "install"], site);
 
   await testPrerenderedPages();
+  await testEmptyHeadersFile();
 
   await run(["bunx", "astro", "build"], site, { ADAPTER_MODE: "standalone" });
   await assertRecordedFiles(path.join(site, "dist"));
+  await addClientFiles();
+  await testCompiledServer();
+  await testMissingHeadersWarning();
   await testStandalone();
   await testPortableOutput();
 

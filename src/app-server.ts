@@ -4,7 +4,11 @@ import { createApp } from "astro/app/entrypoint";
 import { setGetEnv } from "astro/env/setup";
 
 import createMiddleware from "./middleware.js";
-import { readHeadersJson, resolveOutputDir } from "./shared.js";
+import {
+  readHeadersJson,
+  resolveOutputDir,
+  warnMissingHeaders,
+} from "./shared.js";
 import standalone, { createStandaloneHandler } from "./standalone.js";
 import type { Options } from "./types.js";
 
@@ -14,6 +18,7 @@ export async function createAppServer(options: Options) {
   const headersMap = options.staticHeaders
     ? await readHeadersJson(resolveOutputDir(options))
     : undefined;
+  if (options.mode === "standalone") warnMissingHeaders(app, options);
   const handler =
     options.mode === "middleware"
       ? createMiddleware(app, options)
