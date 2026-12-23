@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/astro-bun-adapter",
+  "issue": 125,
+  "title": "The README section \"Unhandled promise rejections\" (new in 1.6.1) leaves out two limits. It should also say: (1) when a standalone and a middleware build run in one process, the protection ends during shutdown once the standalone server has drained, even if your own server is still finishing requests; (2) add your own listener with process.on, because with a one-shot listener (once or prependOnceListener) the adapter may log the error as well.",
+  "kind": "issue",
+  "reporter": "Igloczek",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "The README section \"Unhandled promise rejections\" (new in 1.6.1) leaves out two limits. It should also say: (1) when a standalone and a middleware build run in one process, the protection ends during shutdown once the standalone server has drained, even if your own server is still finishing requests; (2) add your own listener with process.on, because with a one-shot listener (once or prependOnceListener) the adapter may log the error as well.",
+  "acceptance": "The README section \"Unhandled promise rejections\" states both limits: with a standalone and a middleware build in one process, the protection ends during shutdown once the standalone server has drained, even if your own server is still finishing requests; and your own listener should be added with process.on, because with a one-shot listener (once or prependOnceListener) the adapter may log the error as well.",
+  "items": [
+    {
+      "id": "original",
+      "summary": "The README section \"Unhandled promise rejections\" (new in 1.6.1) leaves out two limits. It should also say: (1) when a standalone and a middleware build run in one process, the protection ends during shutdown once the standalone server has drained, even if your own server is still finishing requests; (2) add your own listener with process.on, because with a one-shot listener (once or prependOnceListener) the adapter may log the error as well.",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-23T04:53:48Z",
+      "by": "workflow:86954821902c47634faa3519641662ff/agent",
+      "action": "init"
+    }
+  ]
+}
