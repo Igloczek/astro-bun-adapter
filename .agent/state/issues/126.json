@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/astro-bun-adapter",
+  "issue": 126,
+  "title": "Docs-only pull request, \"Closes #125\": clarify two limits of the unhandled rejection protection in the README section \"Unhandled promise rejections\": (1) when a standalone and a middleware build run in one process, the protection ends during shutdown once the standalone server has drained, even if your own server is still finishing requests; (2) your own listener should be added with process.on, because with a one-shot listener (once or prependOnceListener) the adapter may log the error as well.",
+  "kind": "pr",
+  "reporter": "sapeya-dev",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "Docs-only pull request, \"Closes #125\": clarify two limits of the unhandled rejection protection in the README section \"Unhandled promise rejections\": (1) when a standalone and a middleware build run in one process, the protection ends during shutdown once the standalone server has drained, even if your own server is still finishing requests; (2) your own listener should be added with process.on, because with a one-shot listener (once or prependOnceListener) the adapter may log the error as well.",
+  "acceptance": "The README section \"Unhandled promise rejections\" on the default branch accurately states both limits from #125: the protection ending once the standalone server has drained when a standalone and a middleware build share a process, even if your own server is still finishing requests; and adding your own listener with process.on, because with a one-shot listener (once or prependOnceListener) the adapter may log the error as well. No behaviour changes.",
+  "items": [
+    {
+      "id": "original",
+      "summary": "Docs-only pull request, \"Closes #125\": clarify two limits of the unhandled rejection protection in the README section \"Unhandled promise rejections\": (1) when a standalone and a middleware build run in one process, the protection ends during shutdown once the standalone server has drained, even if your own server is still finishing requests; (2) your own listener should be added with process.on, because with a one-shot listener (once or prependOnceListener) the adapter may log the error as well.",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-23T05:00:59Z",
+      "by": "workflow:700375637f5973a003be780277b8ddc4/agent",
+      "action": "init"
+    }
+  ]
+}
