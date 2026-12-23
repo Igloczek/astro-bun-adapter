@@ -2,7 +2,7 @@
 
 All notable changes are documented here. This project follows Semantic Versioning.
 
-## Unreleased
+## 1.6.1 - 2026-12-23
 
 ### Fixed
 
