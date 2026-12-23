@@ -2,6 +2,20 @@
 
 All notable changes are documented here. This project follows Semantic Versioning.
 
+## 1.8.0 - 2026-12-23
+
+### Breaking
+
+- **`/_image` no longer loads local image files over 10 MB by default.** This affects sites with source files over 10 MB in images that are rendered on demand: on on-demand pages, in server islands (also on prerendered pages), and with `getImage()` in on-demand endpoints. It includes files that are returned unchanged, such as large SVGs. Those images stop loading, with a `413`, until you make the file smaller or raise the limit. The server log names each such file, its size and the limit. They still work in `astro dev`, so check this before you deploy. Images rendered during the build keep working, whatever their size, and remote images are not affected.
+
+### Added
+
+- **`imageSourceSizeLimit` sets that limit in bytes**, such as `imageSourceSizeLimit: 25 * 1024 * 1024` in the adapter options. `0` turns it off. It only applies to the adapter's own image endpoint, so the build warns if you set it together with your own `image.endpoint.entrypoint`.
+
+### Fixed
+
+- **Route rules no longer cache image errors.** With a `routeRules` entry for `/_image`, an error such as a `500` for a damaged file was stored like an image, so it stayed after the file was repaired.
+
 ## 1.7.2 - 2026-12-23
 
 ### Fixed

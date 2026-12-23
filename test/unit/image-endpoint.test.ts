@@ -29,10 +29,14 @@ const client = path.join(directory, "client");
 process.env.BASE_URL = "/docs/";
 
 // Both modules only exist inside an Astro build.
-await mock.module("virtual:igloczek-astro-bun-adapter:config", () => ({
-  client: path.relative(src, client),
-  server: path.basename(src),
-}));
+async function setSizeLimit(imageSourceSizeLimit: number) {
+  await mock.module("virtual:igloczek-astro-bun-adapter:config", () => ({
+    client: path.relative(src, client),
+    server: path.basename(src),
+    imageSourceSizeLimit,
+  }));
+}
+await setSizeLimit(Number.MAX_SAFE_INTEGER);
 const imageConfig = { service: { entrypoint: "" } };
 await mock.module("astro:assets", () => ({ imageConfig }));
 type Read = (
@@ -89,6 +93,8 @@ await mock.module("astro/assets/endpoint/shared", () => ({
     if (!href) throw new Error("no source");
     const { kind, buffer } = await loadLocalImage(href, url);
     if (buffer) sources.push(buffer);
+    if (url.searchParams.has("damaged"))
+      return new Response("", { status: 500 });
     if (url.searchParams.has("fail")) throw new Error("bad image");
     if (url.searchParams.has("work")) {
       await new Promise<void>((resolve) => {
@@ -108,10 +114,19 @@ const logger = {
   error: (message: string) => logged.push(message),
 };
 
+/** What the endpoint told the route cache, if the app has one. */
+const cacheOptions: unknown[] = [];
+/** An app that composes its own request handler can leave the cache out. */
+let hasCache = true;
+const cache = {
+  enabled: true,
+  set: (options: unknown) => cacheOptions.push(options),
+};
+
 function start(
   href: string,
   init: RequestInit = {},
-  outcome?: "fail" | "hang" | "work",
+  outcome?: "damaged" | "fail" | "hang" | "work",
 ) {
   const url = new URL("http://localhost:4321/docs/images");
   url.searchParams.set("href", href);
@@ -125,7 +140,7 @@ function start(
     listen(...options);
     joined.resolve();
   };
-  const context = { request, logger };
+  const context = { request, logger, ...(hasCache ? { cache } : {}) };
   return {
     response: Promise.resolve(GET(context as unknown as APIContext)),
     /** Waits until the request joins the queue, or joins it again. */
@@ -237,7 +252,11 @@ test("finds nothing when the client output is not deployed", async () => {
 
 test("answers 500 when the image can't be processed", async () => {
   const request = new Request("http://localhost:4321/docs/images");
-  const response = await GET({ request, logger } as unknown as APIContext);
+  const response = await GET({
+    request,
+    logger,
+    cache,
+  } as unknown as APIContext);
   expect(response.status).toBe(500);
 });
 
@@ -502,5 +521,118 @@ describe("a file that changes", () => {
     expect(response.body).toBeNull();
     expect(sources).toHaveLength(0);
     expect(targets[0]).toHaveLength(0);
+  });
+});
+
+describe("the size limit of a source", () => {
+  const LIMIT = 10 * MB;
+  beforeEach(async () => {
+    await setSizeLimit(LIMIT);
+    sources.length = 0;
+    logged.length = 0;
+  });
+  afterEach(() => setSizeLimit(Number.MAX_SAFE_INTEGER));
+
+  test("refuses a larger file without reading it", async () => {
+    await createFile("at-limit.png", LIMIT);
+    expect((await respond("/at-limit.png")).status).toBe(200);
+    expect(sources).toHaveLength(1);
+
+    await createFile("over.png", LIMIT + 1);
+    // It needn't wait for its turn, because it isn't read.
+    const release = await fillQueue([1000 * MB]);
+    const response = await respond("/over.png");
+    release();
+    expect(response.status).toBe(413);
+    expect(await response.text()).toBe("Image source too large");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(sources).toHaveLength(1);
+  });
+
+  test("names every file, its size, the limit and the option once", async () => {
+    await createFile("first.png", 12 * MB);
+    await createFile("second.png", 13 * MB);
+    // However it is requested, the log has the name of the file.
+    for (const href of [
+      `/${"./".repeat(150)}first.png`,
+      "/first.png",
+      "/pub.png/../second.png?v=1",
+      "/docs/second.png",
+    ]) {
+      expect((await respond(href)).status).toBe(413);
+    }
+    expect(logged).toHaveLength(2);
+    expect(logged[0]).toStartWith(
+      '"first.png" in the client output is 12582912',
+    );
+    expect(logged[1]).toStartWith('"second.png" in the client output is');
+    expect(logged[1]).toContain("limit of 10485760");
+    expect(logged[1]).toContain("imageSourceSizeLimit");
+  });
+
+  test("keeps errors out of the route cache", async () => {
+    await createFile("over.png", LIMIT + 1);
+    cacheOptions.length = 0;
+    expect((await respond("/pub.png")).status).toBe(200);
+    expect(cacheOptions).toEqual([]);
+    // Refused, answered with an error by Astro, and failed with an exception.
+    for (const [href, outcome, status] of [
+      ["/over.png", undefined, 413],
+      ["/pub.png", "damaged", 500],
+      ["/pub.png", "fail", 500],
+    ] as const) {
+      cacheOptions.length = 0;
+      expect((await respond(href, {}, outcome)).status).toBe(status);
+      expect(cacheOptions).toEqual([false]);
+    }
+    // Calling it without a cache makes Astro log a warning.
+    cache.enabled = false;
+    await respond("/over.png");
+    cache.enabled = true;
+    expect(cacheOptions).toEqual([false]);
+  });
+
+  test("answers, and holds no place, when the app has no cache", async () => {
+    await createFile("over.png", LIMIT + 1);
+    for (const [href, outcome, status] of [
+      ["/over.png", undefined, 413],
+      ["/pub.png", "damaged", 500],
+      ["/pub.png", "fail", 500],
+      ["/pub.png", undefined, 200],
+    ] as const) {
+      hasCache = false;
+      expect((await respond(href, {}, outcome)).status).toBe(status);
+      hasCache = true;
+      for (const { fill } of QUEUES) await expectQueueEmpty(fill);
+    }
+  });
+
+  test("refuses a file that grew over it just before the read", async () => {
+    const file = await createFile("grows-late.png", 9 * MB);
+    onRead = async (read, ...options) => {
+      await truncate(file, 11 * MB);
+      return read(...options);
+    };
+    const response = await respond("/grows-late.png");
+    onRead = plainRead;
+    expect(response.status).toBe(413);
+    expect(sources).toHaveLength(0);
+    await expectQueueEmpty(QUEUES[0]!.fill);
+  });
+
+  test("refuses a file that grew over it while it waited", async () => {
+    const file = await createFile("growing.png", MB);
+    const releaseSmall = await fillQueue(QUEUES[1]!.fill);
+    const releaseLarge = await fillQueue(QUEUES[0]!.fill);
+    const { response, joinsQueue } = start("/growing.png");
+    await joinsQueue();
+    await truncate(file, 11 * MB);
+    releaseSmall();
+    // It needn't wait again, because it isn't read.
+    expect((await response).status).toBe(413);
+    releaseLarge();
+    expect(sources).toHaveLength(0);
+    expect(logged[0]).toContain("11534336 bytes");
+    for (const { fill } of QUEUES) await expectQueueEmpty(fill);
   });
 });

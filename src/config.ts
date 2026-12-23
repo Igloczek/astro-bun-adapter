@@ -23,6 +23,8 @@ export {
   TLS_REMOVED_MESSAGE,
 };
 
+const DEFAULT_IMAGE_SOURCE_SIZE_LIMIT = 10 * 1024 * 1024;
+
 function optionError(message: string): never {
   throw new AstroError(`[${PACKAGE_NAME}] ${message}`);
 }
@@ -33,17 +35,19 @@ function validateOptionalBoolean(name: string, value: unknown) {
   }
 }
 
-export function normalizeBodySizeLimit(value: number | undefined) {
+function normalizeSizeLimit(name: string, value: number | undefined) {
   if (value === undefined) return undefined;
   if (value === 0 || value === Number.POSITIVE_INFINITY) {
     return Number.MAX_SAFE_INTEGER;
   }
   if (!Number.isSafeInteger(value) || value < 1) {
-    optionError(
-      "'bodySizeLimit' must be a positive safe integer, 0, or Infinity.",
-    );
+    optionError(`'${name}' must be a positive safe integer, 0, or Infinity.`);
   }
   return value;
+}
+
+export function normalizeBodySizeLimit(value: number | undefined) {
+  return normalizeSizeLimit("bodySizeLimit", value);
 }
 
 export function normalizeIdleTimeout(value: number | undefined) {
@@ -89,6 +93,10 @@ export function normalizeUserOptions(userOptions: UserOptions): UserOptions {
   validateShutdownTimeout(userOptions.shutdownTimeout);
 
   const bodySizeLimit = normalizeBodySizeLimit(userOptions.bodySizeLimit);
+  const imageSourceSizeLimit = normalizeSizeLimit(
+    "imageSourceSizeLimit",
+    userOptions.imageSourceSizeLimit,
+  );
   const idleTimeout = normalizeIdleTimeout(userOptions.idleTimeout);
   if ("tls" in userOptions)
     optionError(`'tls' is no longer supported. ${TLS_REMOVED_MESSAGE}`);
@@ -102,6 +110,7 @@ export function normalizeUserOptions(userOptions: UserOptions): UserOptions {
   return {
     ...userOptions,
     ...(bodySizeLimit === undefined ? {} : { bodySizeLimit }),
+    ...(imageSourceSizeLimit === undefined ? {} : { imageSourceSizeLimit }),
     ...(idleTimeout === undefined ? {} : { idleTimeout }),
     trustedProxies: normalizeTrustedProxies(userOptions.trustedProxies),
   };
@@ -157,6 +166,8 @@ export function runtimeOptions(
     experimentalDisableStreaming:
       userOptions.experimentalDisableStreaming ?? false,
     host: astroConfig.server.host,
+    imageSourceSizeLimit:
+      userOptions.imageSourceSizeLimit ?? DEFAULT_IMAGE_SOURCE_SIZE_LIMIT,
     outDir,
     port: astroConfig.server.port,
     reusePort: userOptions.reusePort ?? DEFAULT_REUSE_PORT,

@@ -15,6 +15,13 @@ export interface UserOptions {
    * When omitted, Bun's default is preserved.
    */
   bodySizeLimit?: number;
+  /**
+   * Maximum size in bytes of a local file that `/_image` optimizes or returns
+   * at runtime; a larger one gets a `413`. `0` or `Infinity` disables the
+   * limit. Remote images and images optimized during the build have none.
+   * Defaults to `10485760` (10 MB).
+   */
+  imageSourceSizeLimit?: number;
   /** Allows multiple Bun processes to accept connections on the same port. */
   reusePort?: boolean;
   /**
@@ -50,6 +57,7 @@ export interface Options extends UserOptions {
    */
   imageEndpointRoute?: string;
   experimentalDisableStreaming: boolean;
+  imageSourceSizeLimit: number;
   host: string | boolean;
   /** Build output directory, relative to the server output directory. */
   outDir: string;

@@ -25,8 +25,9 @@ async function runConfigSetup(
   session: unknown,
   endpoint: { entrypoint?: string } = {},
   command = "build",
+  options: { imageSourceSizeLimit?: number } = {},
 ) {
-  const integration = createIntegration({ mode: "standalone" });
+  const integration = createIntegration({ mode: "standalone", ...options });
   const setup = integration.hooks["astro:config:setup"] as unknown as (
     options: Record<string, unknown>,
   ) => Promise<void>;
@@ -82,8 +83,14 @@ async function finalConfigWarnings(
   entrypoint: string,
   command = "build",
   { client = "client/", server = "server/" } = {},
+  adapterOptions = {},
 ) {
-  const { integration } = await runConfigSetup(false, {}, command);
+  const { integration } = await runConfigSetup(
+    false,
+    {},
+    command,
+    adapterOptions,
+  );
   const warnings: string[] = [];
   const logger = { warn: (message: string) => warnings.push(message) };
   const run = (hook: string, options: Record<string, unknown>) =>
@@ -131,6 +138,19 @@ test("warns about the generic image endpoint, whoever configured it", async () =
   expect(generic).toContain("private pages");
   expect(route).toContain("Could not find the image endpoint route");
   expect(await finalConfigWarnings(genericEndpoint, "dev")).toHaveLength(1);
+});
+
+test("warns when the image size limit has no effect", async () => {
+  const options = { imageSourceSizeLimit: 0 };
+  const warnings = (entrypoint: string, command = "build") =>
+    finalConfigWarnings(entrypoint, command, {}, options);
+  expect(await warnings(ownEndpoint)).toEqual([]);
+  expect(await warnings("./src/custom-image.ts")).toContainEqual(
+    expect.stringContaining("imageSourceSizeLimit only applies to"),
+  );
+  expect(await warnings("astro/assets/endpoint/dev", "dev")).not.toContainEqual(
+    expect.stringContaining("imageSourceSizeLimit"),
+  );
 });
 
 test.each([

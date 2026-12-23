@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 
-import { defineConfig } from "astro/config";
+import { defineConfig, memoryCache } from "astro/config";
 import bun from "@igloczek/astro-bun-adapter";
 
 const mode =
@@ -50,6 +50,12 @@ export default defineConfig({
           ? { service: napiService }
           : {}),
   },
+  ...(process.env.FIXTURE_IMAGE_CACHE
+    ? {
+        cache: { provider: memoryCache() },
+        routeRules: { [imageRoute!]: { maxAge: 300 } },
+      }
+    : {}),
   ...(collectionStorage
     ? { experimental: { collectionStorageDrivers: true } }
     : {}),
@@ -80,6 +86,7 @@ export default defineConfig({
   adapter: bun({
     mode,
     bodySizeLimit: 1024 * 1024,
+    ...(process.env.FIXTURE_NO_IMAGE_LIMIT ? { imageSourceSizeLimit: 0 } : {}),
     staticHeaders: true,
     trustedProxies: ["127.0.0.1", "::1"],
   }),

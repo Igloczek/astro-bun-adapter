@@ -998,7 +998,7 @@ async function assertLargeSvgArrives(
   endpoint = "/_image",
 ) {
   const paths = Array.from(
-    { length: 700_000 },
+    { length: 450_000 },
     (_, index) => `<path d="M${index} 0"/>`,
   );
   const svg = `<svg xmlns="http://www.w3.org/2000/svg">${paths.join("")}</svg>`;
@@ -1028,6 +1028,41 @@ async function assertLargeSvgArrives(
     assert.equal(body.length, svg.length, "a large SVG must arrive complete");
     assert.equal(Bun.hash(body), expected, "a large SVG must arrive unchanged");
   }
+}
+
+/** A valid image over the default size limit, for a build and for /_image. */
+async function addLargeImage() {
+  const pixel = await readFile(path.join(fixture, "src/assets/pixel.png"));
+  const large = Buffer.concat([pixel, Buffer.alloc(11 * 1024 * 1024)]);
+  await writeFile(path.join(site, "src/assets/large.png"), large);
+  await writeFile(path.join(site, "public/large.png"), large);
+  await writeFile(
+    path.join(site, "src/pages/large.astro"),
+    `---
+import { Image } from "astro:assets";
+import large from "../assets/large.png";
+export const prerender = true;
+---
+<Image src={large} alt="" width={1} height={1} />
+`,
+  );
+}
+
+/** The size limit is for images optimized at runtime, not during the build. */
+async function assertImageSizeLimit(baseUrl: string) {
+  const page = await (await fetch(`${baseUrl}/large`)).text();
+  const src = /<img[^>]+src="([^"]+)"/.exec(page)?.[1];
+  assert.match(src ?? "", /^\/_astro\//, "a build must optimize large images");
+  const built = await fetch(`${baseUrl}${src}`);
+  assert.equal(built.status, 200, "an image from the build must load");
+  assert.ok((await built.arrayBuffer()).byteLength < 1024 * 1024);
+
+  const { status, body } = await fetchImage(baseUrl, "/large.png", "png");
+  assert.equal(status, 413, "/_image must refuse a source over the limit");
+  assert.equal(body, "Image source too large");
+  const original = await fetch(`${baseUrl}/large.png`);
+  await original.arrayBuffer();
+  assert.equal(original.status, 200, "the file itself must still be served");
 }
 
 async function rawRequest(
@@ -1937,6 +1972,7 @@ async function testStandalone() {
     await assertImageSymlinkContained(runner.baseUrl, "/leak.svg");
     await assertImageCaseVariantContained(runner.baseUrl, relocated);
     await assertImageDataUriRefused(runner.baseUrl);
+    await assertImageSizeLimit(runner.baseUrl);
     await assertLargeSvgArrives(runner.baseUrl, path.join(relocated, "client"));
     await assertActionNameNotDoubleDecoded(runner.baseUrl);
     await assertServerIsland(runner.baseUrl);
@@ -2465,6 +2501,23 @@ async function testBasePathImages(base: string, serverDir: string) {
       `${imageUrl} returned ${image.status} with a base and custom image route`,
     );
     assert.match(image.headers.get("content-type") ?? "", /^image\//);
+    const cached = await fetch(`${runner.baseUrl}${imageUrl}`);
+    await cached.arrayBuffer();
+    assert.equal(cached.headers.get("x-astro-cache"), "HIT");
+    // Or it would still be refused after the file or the limit changed.
+    const large = new URLSearchParams({
+      href: `${base}/large.png`,
+      w: "1",
+      h: "1",
+      f: "png",
+    });
+    for (let request = 0; request < 2; request++) {
+      const refused = await fetch(`${runner.baseUrl}${base}/images?${large}`);
+      await refused.arrayBuffer();
+      assert.equal(refused.status, 413);
+      assert.equal(refused.headers.get("x-astro-cache"), null);
+      assert.equal(refused.headers.get("cdn-cache-control"), null);
+    }
     await assertImageIgnoresHost(
       runner.baseUrl,
       new URLSearchParams(imageUrl.split("?")[1]).get("href")!,
@@ -2502,6 +2555,10 @@ async function testResolvedImageRoute(islandPrefix?: string) {
       endpoint: "/images",
     });
     assert.equal(again.status, 200, "a kept source must stay usable");
+    const large = await fetchImage(runner.baseUrl, "/large.png", "png", {
+      endpoint: "/images",
+    });
+    assert.equal(large.status, 200, "the size limit must turn off");
   } finally {
     await runner.stop();
   }
@@ -2862,6 +2919,7 @@ try {
   await testOwnHeadersFile();
   await testClientDirectories();
 
+  await addLargeImage();
   await run(["bunx", "astro", "build"], site, { ADAPTER_MODE: "standalone" });
   await assertRecordedFiles(path.join(site, "dist"));
   await addClientFiles();
@@ -2882,6 +2940,7 @@ try {
     // searching for the default endpoint name.
     FIXTURE_BASE: "/docs/_images",
     FIXTURE_IMAGE_ROUTE: "/images",
+    FIXTURE_IMAGE_CACHE: "1",
     // A name that is percent-encoded in a URL.
     FIXTURE_SERVER_DIR: "my sérver",
   });
@@ -2898,6 +2957,7 @@ try {
   await run(["bunx", "astro", "build"], site, {
     ADAPTER_MODE: "standalone",
     FIXTURE_IMAGE_ROUTE: "/images/index.ts",
+    FIXTURE_NO_IMAGE_LIMIT: "1",
     ...(islandPrefix ? { FIXTURE_ISLAND_PREFIX: islandPrefix } : {}),
   });
   await testResolvedImageRoute(islandPrefix);

@@ -27,6 +27,16 @@ describe("adapter options", () => {
     for (const value of [-1, 1.5, Number.NaN]) {
       expect(() => normalizeBodySizeLimit(value)).toThrow("bodySizeLimit");
     }
+    for (const imageSourceSizeLimit of [-1, 1.5, Number.NaN, "10mb", null]) {
+      expect(() =>
+        normalizeUserOptions({
+          mode: "standalone",
+          imageSourceSizeLimit,
+        } as never),
+      ).toThrow(
+        "'imageSourceSizeLimit' must be a positive safe integer, 0, or Infinity.",
+      );
+    }
     for (const value of [-1, 1.5, 256]) {
       expect(() => normalizeIdleTimeout(value)).toThrow("idleTimeout");
     }
@@ -113,4 +123,26 @@ describe("default session storage", () => {
       ),
     ).toBe("/var/cache/astro/sessions");
   });
+});
+
+test("limits image sources to 10 MB unless told otherwise", () => {
+  const limit = (imageSourceSizeLimit?: number) =>
+    runtimeOptions(
+      normalizeUserOptions({
+        mode: "standalone",
+        ...(imageSourceSizeLimit === undefined ? {} : { imageSourceSizeLimit }),
+      }),
+      {
+        build: {
+          client: new URL("file:///app/dist/client/"),
+          server: new URL("file:///app/dist/server/"),
+        },
+        outDir: new URL("file:///app/dist/"),
+        server: {},
+      } as never,
+    ).imageSourceSizeLimit;
+  expect(limit()).toBe(10 * 1024 * 1024);
+  expect(limit(25_000_000)).toBe(25_000_000);
+  expect(limit(0)).toBe(Number.MAX_SAFE_INTEGER);
+  expect(limit(Infinity)).toBe(Number.MAX_SAFE_INTEGER);
 });
