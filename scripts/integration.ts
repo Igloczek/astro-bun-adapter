@@ -1640,6 +1640,11 @@ async function testClientDirectories() {
       assets: ["dist/client", "dist/_headers.json"],
       env: { FIXTURE_CHUNK_FOLDERS: "1" },
     },
+    {
+      client: "../out/client",
+      server: "../out/server",
+      assets: ["out/client", "dist/_headers.json"],
+    },
     { client: "client", server: ".", env: { FIXTURE_LATE_DIRS: "1" } },
     {
       client: "client",
@@ -1649,6 +1654,8 @@ async function testClientDirectories() {
     },
   ];
   for (const { client, server, assets, env } of layouts) {
+    // Only a clean build shows what the build has to create itself.
+    await rm(path.join(site, "dist"), { recursive: true, force: true });
     await run(["bunx", "astro", "build"], site, {
       ADAPTER_MODE: "standalone",
       FIXTURE_CLIENT_DIR: `./${client}/`,

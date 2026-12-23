@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { stat, writeFile } from "node:fs/promises";
+import { mkdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -144,5 +144,7 @@ export function warnMissingHeaders(
 }
 
 export async function writeHeadersJson(output: URL, value: StaticHeaders) {
+  // With both build directories elsewhere, nothing else creates `outDir`.
+  await mkdir(new URL(".", output), { recursive: true });
   await writeFile(output, JSON.stringify(value, null, 2), "utf8");
 }
