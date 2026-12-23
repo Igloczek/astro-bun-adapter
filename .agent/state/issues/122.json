@@ -6,7 +6,10 @@
   "kind": "issue",
   "reporter": "jesseagleboy",
   "affectedUsers": [],
-  "owner": null,
+  "owner": {
+    "name": "workflow:dc57efb6436d0591773acb8614c531a7",
+    "since": "2026-12-23T09:34:27Z"
+  },
   "resolution": "fix",
   "problem": "Static files and prerendered pages return 404 in a server compiled with bun compile",
   "acceptance": "A server built with `bun compile ./dist/server/entry.mjs --asset dist/client` serves public files, prerendered pages and local Astro images with the same status and content as the same build run with `bun ./dist/server/entry.mjs`.",
@@ -50,6 +53,11 @@
       "at": "2026-12-23T09:30:55Z",
       "by": "Build #122",
       "action": "item set original"
+    },
+    {
+      "at": "2026-12-23T09:34:27Z",
+      "by": "workflow:dc57efb6436d0591773acb8614c531a7",
+      "action": "claim"
     }
   ]
 }
