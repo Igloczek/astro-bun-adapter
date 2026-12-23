@@ -21,7 +21,11 @@ test("requires an explicit runtime mode", () => {
   expect(() => createIntegration(undefined as never)).toThrow("options");
 });
 
-async function runConfigSetup(session: unknown) {
+async function runConfigSetup(
+  session: unknown,
+  endpoint: { entrypoint?: string } = {},
+  command = "build",
+) {
   const integration = createIntegration({ mode: "standalone" });
   const setup = integration.hooks["astro:config:setup"] as unknown as (
     options: Record<string, unknown>,
@@ -29,7 +33,7 @@ async function runConfigSetup(session: unknown) {
   const updates: Record<string, unknown>[] = [];
   const messages: string[] = [];
   await setup({
-    command: "build",
+    command,
     config: {
       build: {
         client: new URL("file:///project/dist/client/"),
@@ -37,14 +41,20 @@ async function runConfigSetup(session: unknown) {
       },
       cacheDir: new URL("file:///project/node_modules/.astro/"),
       root: new URL("file:///project/"),
-      image: { endpoint: {} },
+      image: { endpoint },
       server: { host: false, port: 4321 },
       session,
     },
     logger: { info: (message: string) => messages.push(message) },
     updateConfig: (update: Record<string, unknown>) => updates.push(update),
   });
-  return { messages, session: updates[0]?.session };
+  const image = updates[0]?.image as { endpoint: { entrypoint: string } };
+  return {
+    integration,
+    messages,
+    session: updates[0]?.session,
+    entrypoint: image.endpoint.entrypoint,
+  };
 }
 
 test("enables filesystem sessions when no driver is configured", async () => {
@@ -61,4 +71,53 @@ test("respects session: false", async () => {
   const { messages, session } = await runConfigSetup(false);
   expect(messages).toEqual([]);
   expect(session).toBe(false);
+});
+
+const ownEndpoint = "@igloczek/astro-bun-adapter/image-endpoint.js";
+const genericEndpoint = "astro/assets/endpoint/generic";
+
+/** Runs the hooks after setup with the entrypoint Astro ended up with. */
+async function finalConfigWarnings(entrypoint: string, command = "build") {
+  const { integration } = await runConfigSetup(false, {}, command);
+  const warnings: string[] = [];
+  const logger = { warn: (message: string) => warnings.push(message) };
+  const run = (hook: string, options: Record<string, unknown>) =>
+    (
+      integration.hooks as unknown as Record<
+        string,
+        (options: Record<string, unknown>) => void
+      >
+    )[hook]!({ logger, ...options });
+  run("astro:config:done", {
+    setAdapter() {},
+    config: {
+      image: { endpoint: { entrypoint } },
+      output: "server",
+      root: new URL("../../", import.meta.url),
+    },
+  });
+  run("astro:routes:resolved", { routes: [] });
+  return warnings;
+}
+
+test("builds read local images from the client output by default", async () => {
+  expect((await runConfigSetup(false)).entrypoint).toBe(ownEndpoint);
+  expect((await runConfigSetup(false, {}, "dev")).entrypoint).toBe(
+    "astro/assets/endpoint/dev",
+  );
+  expect(await finalConfigWarnings(ownEndpoint)).toEqual([]);
+});
+
+test("keeps an image endpoint that is already configured", async () => {
+  const entrypoint = "./src/custom-image.ts";
+  expect((await runConfigSetup(false, { entrypoint })).entrypoint).toBe(
+    entrypoint,
+  );
+});
+
+test("warns about the generic image endpoint, whoever configured it", async () => {
+  const [generic, route] = await finalConfigWarnings(genericEndpoint);
+  expect(generic).toContain("private pages");
+  expect(route).toContain("Could not find the image endpoint route");
+  expect(await finalConfigWarnings(genericEndpoint, "dev")).toHaveLength(1);
 });

@@ -1,3 +1,8 @@
+interface ImportMetaEnv {
+  /** Astro's `base`, inlined into the server build. */
+  readonly BASE_URL: string;
+}
+
 declare module "virtual:igloczek-astro-bun-adapter:config" {
   import type { Options } from "./types.js";
 

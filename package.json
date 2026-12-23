@@ -1,6 +1,6 @@
 {
   "name": "@igloczek/astro-bun-adapter",
-  "version": "1.5.2",
+  "version": "1.6.0",
   "description": "Run Astro SSR on Bun's native HTTP server",
   "type": "module",
   "license": "MIT",
@@ -27,6 +27,10 @@
     "./server.js": {
       "types": "./dist/server.d.ts",
       "default": "./dist/server.js"
+    },
+    "./image-endpoint.js": {
+      "types": "./dist/image-endpoint.d.ts",
+      "default": "./dist/image-endpoint.js"
     },
     "./supervisor": {
       "types": "./dist/supervisor.d.ts",

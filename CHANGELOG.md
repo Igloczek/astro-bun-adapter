@@ -2,6 +2,26 @@
 
 All notable changes are documented here. This project follows Semantic Versioning.
 
+## 1.6.0 - 2026-12-23
+
+### Breaking
+
+- **Images that a route renders on demand are no longer optimized by default.** Astro Image now reads local images from the build output (see Security), so `<Image src="/api/chart.png">` pointing at an on-demand route gets a `404` from `/_image`. It still works in `astro dev`, so check this before you deploy. Use the image's absolute URL and allow its path in `image.remotePatterns`, with a narrow `pathname`, or use a plain `<img>`. The server logs the first local image it can't find. In middleware mode, the same applies to images that only your own server serves, such as uploads.
+
+### Security
+
+- **The image endpoint no longer requests your own site.** By default, builds loaded local images through a request to the site itself, with the visitor's request headers. A response meant for one visitor could end up in a public image response that caches keep for up to a year, a route could see a client address the visitor chose, and one crafted image URL could stop images and the app's own `fetch()` calls from working. All versions before 1.6.0 are affected unless you set another image endpoint. The adapter now reads local images from `dist/client`, with the same path rules as its static files.
+
+  Update, rebuild and deploy, then **purge cached responses for your image route** (`/_image` by default) from your CDN and any other shared cache.
+
+  If you set `image.endpoint.entrypoint` to `astro/assets/endpoint/generic` yourself, the setting is kept and the build warns about it. It requests local images from your own site with the visitor's request headers and marks the result as public, so remove it if your site has private pages.
+
+### Changed
+
+- **In middleware mode, local images load without `serverPort`**, and without your server serving them. `dist/client` must be deployed next to `dist/server`. Every image in `dist/client` can be loaded through `/_image`, so don't rely on your server to restrict access to files there.
+- **Some failed image requests have another status.** A request without a source gets `400` instead of `500`, a source that isn't an SVG requested as SVG gets `403`, and a remote image that can't be loaded can get `502` or `403` instead of `404`.
+- **An image endpoint you set yourself gets stricter checks when it requests local images from your site.** The image route itself, and a local URL that your app redirects to another site, are refused as image sources. Use the image's own URL instead.
+
 ## 1.5.2 - 2026-12-22
 
 ### Fixed

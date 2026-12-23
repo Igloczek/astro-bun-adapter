@@ -91,6 +91,58 @@ export function applyImageEndpointOrigin(
   return rewritten;
 }
 
+/** Marks what an image endpoint requests from its own site. */
+const IMAGE_SOURCE_HEADER = "x-astro-bun-image-source";
+
+/**
+ * An image endpoint set in the config may request a local source from this
+ * server with the headers it gets here. That request must carry the address
+ * resolved here, not one the client wrote, and must not name the image
+ * endpoint again.
+ */
+export function markImageRequest(
+  incoming: Request,
+  clientAddress: string | undefined,
+) {
+  const marked = new Request(incoming);
+  marked.headers.set(IMAGE_SOURCE_HEADER, "1");
+  if (clientAddress === undefined) marked.headers.delete("x-forwarded-for");
+  else marked.headers.set("x-forwarded-for", clientAddress);
+  return marked;
+}
+
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
+/**
+ * Whether the app answers an image endpoint's request for a local source with
+ * a redirect to another site, which is not a local source.
+ */
+export function redirectsImageSourceAway(
+  request: Request,
+  response: Response,
+  siteUrl: URL,
+) {
+  if (
+    !request.headers.has(IMAGE_SOURCE_HEADER) ||
+    !REDIRECT_STATUSES.has(response.status)
+  ) {
+    return false;
+  }
+  const location = response.headers.get("location");
+  return (
+    location !== null &&
+    URL.canParse(location, siteUrl) &&
+    new URL(location, siteUrl).origin !== siteUrl.origin
+  );
+}
+
+function refuseImageRequest() {
+  return new Response("Invalid request", {
+    status: 400,
+    headers: { "Cache-Control": "no-store" },
+  });
+}
+
 /**
  * Only a `Host` that matches `security.allowedDomains` may control
  * `request.url`. Anything else, including every Host when no allowlist is
@@ -212,12 +264,18 @@ export function createAppHandler(
         routeData?.type === "endpoint" &&
         routeData.route === options.imageEndpointRoute
       ) {
-        incoming = applyImageEndpointOrigin(
-          incoming,
-          new URL(request.url),
-          options.host,
-          context.serverPort ?? fallbackServerPort,
-          hostTrusted,
+        if (incoming.headers.has(IMAGE_SOURCE_HEADER)) {
+          return refuseImageRequest();
+        }
+        incoming = markImageRequest(
+          applyImageEndpointOrigin(
+            incoming,
+            new URL(request.url),
+            options.host,
+            context.serverPort ?? fallbackServerPort,
+            hostTrusted,
+          ),
+          clientAddress,
         );
       }
       const renderOptions = {
@@ -227,10 +285,20 @@ export function createAppHandler(
         prerenderedErrorPageFetch,
       };
 
-      return await app.render(
+      const response = await app.render(
         incoming,
         routeData ? { ...renderOptions, routeData } : renderOptions,
       );
+      if (
+        options.imageEndpointRoute &&
+        redirectsImageSourceAway(request, response, forwardedUrl)
+      ) {
+        app.adapterLogger.warn(
+          `${forwardedUrl.pathname.slice(0, 200)} redirects to another site, so it can't be a local image source. Use the image's own URL.`,
+        );
+        return refuseImageRequest();
+      }
+      return response;
     } catch (error) {
       app.adapterLogger.error(`Could not render ${request.url}`);
       console.error(error);

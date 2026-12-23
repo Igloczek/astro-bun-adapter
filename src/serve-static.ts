@@ -1,4 +1,4 @@
-import { realpath, stat } from "node:fs/promises";
+import { readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 
 import type { BaseApp } from "astro/app";
@@ -267,6 +267,18 @@ function decodePathname(value: string) {
     segments.push(decoded);
   }
   return path.posix.normalize(prependForwardSlash(segments.join("/")));
+}
+
+/**
+ * Reads a file the static handler would serve for a still-encoded path. The
+ * client output can be missing when another host serves it.
+ */
+export async function readClientFile(client: string, pathname: string) {
+  const fsPath = decodePathname(pathname);
+  if (fsPath === undefined || isDotfilePath(fsPath)) return undefined;
+  const root = await realpath(client).catch(() => undefined);
+  const file = root === undefined ? undefined : await safePath(root, fsPath);
+  return file?.stat.isFile() ? readFile(file.path) : undefined;
 }
 
 export function createStaticHandler(

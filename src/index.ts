@@ -25,6 +25,9 @@ import type {
 } from "./types.js";
 import { createConfigPlugin } from "./vite-plugin-config.js";
 
+const IMAGE_ENDPOINT = `${PACKAGE_NAME}/image-endpoint.js`;
+const GENERIC_IMAGE_ENDPOINT = "astro/assets/endpoint/generic";
+
 export type {
   BunAppHeadersJson,
   BunRequestContext,
@@ -65,6 +68,7 @@ export default function createIntegration(
     | Map<string, { headers: Headers; route: IntegrationResolvedRoute }>
     | undefined;
   let serverOptions: Options | undefined;
+  let isBuild = false;
 
   return {
     name: PACKAGE_NAME,
@@ -76,6 +80,7 @@ export default function createIntegration(
         command,
       }) => {
         config = astroConfig;
+        isBuild = command === "build";
         let session = astroConfig.session;
 
         if (session !== false && !session?.driver) {
@@ -99,7 +104,7 @@ export default function createIntegration(
                 astroConfig.image.endpoint.entrypoint ??
                 (command === "dev"
                   ? "astro/assets/endpoint/dev"
-                  : "astro/assets/endpoint/generic"),
+                  : IMAGE_ENDPOINT),
             },
           },
           session,
@@ -111,6 +116,8 @@ export default function createIntegration(
       "astro:routes:resolved": ({ routes, logger }) => {
         const entrypoint = config?.image.endpoint.entrypoint;
         if (!serverOptions || !config || !entrypoint) return;
+        // It reads files and never requests the site itself.
+        if (entrypoint === IMAGE_ENDPOINT) return;
         // The virtual config module is generated lazily, after routes resolve.
         const route = findImageEndpointRoute(
           routes,
@@ -120,7 +127,7 @@ export default function createIntegration(
           serverOptions.imageEndpointRoute = route;
         } else if (config.output === "server") {
           logger.warn(
-            `Could not find the image endpoint route for ${entrypoint}; its requests keep the client Host.`,
+            `Could not find the image endpoint route for ${entrypoint}; its requests keep the client Host and X-Forwarded-For, and may request themselves.`,
           );
         }
       },
@@ -129,8 +136,16 @@ export default function createIntegration(
       }) => {
         routeToHeaders = generatedRouteToHeaders;
       },
-      "astro:config:done": ({ setAdapter, config: astroConfig }) => {
+      "astro:config:done": ({ setAdapter, config: astroConfig, logger }) => {
         config = astroConfig;
+        if (
+          isBuild &&
+          astroConfig.image.endpoint.entrypoint === GENERIC_IMAGE_ENDPOINT
+        ) {
+          logger.warn(
+            `image.endpoint.entrypoint is "${GENERIC_IMAGE_ENDPOINT}", which requests local images from your own site with the visitor's request headers and marks the result as public. Remove the setting if your site has private pages.`,
+          );
+        }
         setAdapter(getAdapter(userOptions));
       },
       "astro:build:done": async () => {

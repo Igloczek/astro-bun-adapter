@@ -71,9 +71,33 @@ With Astro 7.5 or newer, the build output is portable: build in CI, then copy `d
 
 A collection storage database with a relative `file:` URL, such as `sqlite({ url: "file:collections.db" })`, is opened from the working directory, as with `@astrojs/node`: deploy it next to `dist/` too, or give the driver an absolute or remote URL.
 
+## Images
+
+Astro Image reads local images from `dist/client`, in both modes, so deploy it next to `dist/server` even if a CDN serves those files. Treat every file there as public: the image endpoint can return any image in it.
+
+An image that a route renders on demand is not a file. To optimize one, use its absolute URL and allow its path, which is then fetched without the visitor's request headers:
+
+```ts
+export default defineConfig({
+  image: {
+    remotePatterns: [
+      {
+        protocol: "https",
+        hostname: "example.com",
+        pathname: "/api/images/**",
+      },
+    ],
+  },
+});
+```
+
+Keep `pathname` as narrow as possible, and don't list your own site in `image.domains`, which allows every path. Otherwise, use a plain `<img>`.
+
+An `image.endpoint.entrypoint` you set yourself is kept. `astro/assets/endpoint/generic` requests local images from your own site with the visitor's request headers and marks the result as public, so remove that setting if your site has private pages.
+
 ## Middleware
 
-Middleware mode exports a Fetch handler for your own `Bun.serve()`. Your server is responsible for the static files in `dist/client`, including the `/_astro/` images that Astro Image optimizes.
+Middleware mode exports a Fetch handler for your own `Bun.serve()`. Your server is responsible for the static files in `dist/client`.
 
 ```ts
 // astro.config.ts
@@ -164,7 +188,7 @@ If you set `manualChunks` for the server build, leave this adapter's modules out
 | Best for                            | SSR apps  |                 Static + some SSR                  |                       SSR + ISR                        |                                 SSR + caching                                  |
 | Declared Astro                      | `^7.4.14` |                       `^7.4`                       |                         `^6.3`                         |                                     `^6.3`                                     |
 | Minimum Bun                         |   1.4.5   |                       1.4.3                        |                          1.0                           |                                      1.3                                       |
-| Latest version                      |   1.5.2   |                       0.1.4                        |                         2.1.1                          |                                     0.1.2                                      |
+| Latest version                      |   1.6.0   |                       0.1.4                        |                         2.1.1                          |                                     0.1.2                                      |
 | **Astro features**                  |           |                                                    |                                                        |                                                                                |
 | Astro Image (`/_image`)             |    ✅     |                         ✅                         |                           ✅                           |                                       ✅                                       |
 | Sessions                            |    ✅     |                  ⚠️ needs driver                   |                           ✅                           |                                       ✅                                       |

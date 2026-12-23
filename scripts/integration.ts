@@ -11,6 +11,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { existsSync, readFileSync, statSync } from "node:fs";
+import { connect } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,6 +23,23 @@ const temporary = await mkdtemp(
 );
 const site = path.join(temporary, "site");
 const archive = path.join(temporary, "adapter.tgz");
+
+/** Another service and image host, which records the requests it gets. */
+const serviceRequests: { pathname: string; headers: Headers }[] = [];
+const service = Bun.serve({
+  hostname: "127.0.0.1",
+  port: 0,
+  fetch(request) {
+    const { pathname } = new URL(request.url);
+    serviceRequests.push({ pathname, headers: request.headers });
+    return pathname.endsWith(".png")
+      ? new Response(Bun.file(path.join(fixture, "src/assets/pixel.png")))
+      : new Response("service ok");
+  },
+});
+service.unref();
+const serviceUrl = `http://127.0.0.1:${service.port}`;
+process.env.FIXTURE_SERVICE_URL = serviceUrl;
 
 async function run(
   command: string[],
@@ -148,6 +166,10 @@ async function testPreview() {
     worker: string | null;
   };
   assert.equal(worker.worker, null, "preview must not run as a worker");
+  await assertImageLoads(
+    `http://127.0.0.1:${port}`,
+    await hashedPixelHref(path.join(site, "dist/client")),
+  );
   process.kill("SIGTERM");
   assert.ok([0, 143].includes(await process.exited));
 }
@@ -652,7 +674,10 @@ process.on("SIGINT", shutdown);
     const baseUrl = `http://127.0.0.1:${port}`;
     await waitFor(`${baseUrl}/api/worker`);
     await assertUntrustedHostIgnored(baseUrl);
-    await assertImageIgnoresHost(baseUrl, "/api/pixel.png");
+    await assertImageIgnoresHost(
+      baseUrl,
+      await hashedPixelHref(path.join(site, "dist/client")),
+    );
     const response = await fetch(`${baseUrl}/api/slow`);
     server.kill("SIGINT");
     assert.equal(await response.text(), "started finished");
@@ -701,11 +726,11 @@ async function rawRequest(
   requestPath: string,
   extraHeaders: Record<string, string> = {},
   host = "localhost",
+  localAddress = "127.0.0.1",
 ) {
   return new Promise<{ status: number; head: string; body: string }>(
     (resolve, reject) => {
       let response = "";
-      const decoder = new TextDecoder();
       const headers = [
         `GET ${requestPath} HTTP/1.1`,
         `Host: ${host}`,
@@ -716,38 +741,29 @@ async function rawRequest(
         "",
         "",
       ].join("\r\n");
-      void Bun.connect({
-        hostname: "127.0.0.1",
-        port,
-        socket: {
-          open(socket) {
-            socket.write(headers);
-          },
-          data(_socket, data) {
-            response += decoder.decode(data, { stream: true });
-          },
-          error(_socket, error) {
-            reject(error);
-          },
-          close() {
-            const match = /^HTTP\/1\.[01] (\d{3})/.exec(response);
-            if (!match?.[1]) {
-              reject(
-                new Error(
-                  "Connection closed before an HTTP status was received",
-                ),
-              );
-              return;
-            }
-            const split = response.indexOf("\r\n\r\n");
-            resolve({
-              status: Number(match[1]),
-              head: split === -1 ? response : response.slice(0, split),
-              body: split === -1 ? "" : response.slice(split + 4),
-            });
-          },
-        },
-      }).catch(reject);
+      const socket = connect({ host: "127.0.0.1", port, localAddress }, () =>
+        socket.write(headers),
+      );
+      socket.setEncoding("utf8");
+      socket.on("data", (data) => {
+        response += String(data);
+      });
+      socket.on("error", reject);
+      socket.on("close", () => {
+        const match = /^HTTP\/1\.[01] (\d{3})/.exec(response);
+        if (!match?.[1]) {
+          reject(
+            new Error("Connection closed before an HTTP status was received"),
+          );
+          return;
+        }
+        const split = response.indexOf("\r\n\r\n");
+        resolve({
+          status: Number(match[1]),
+          head: split === -1 ? response : response.slice(0, split),
+          body: split === -1 ? "" : response.slice(split + 4),
+        });
+      });
     },
   );
 }
@@ -790,6 +806,161 @@ async function assertImageIgnoresHost(
     assert.equal(status, 200, `${endpoint} returned ${status}`);
   } finally {
     await Promise.all([internal.stop(true), forwarded.stop(true)]);
+  }
+}
+
+/** Requests the image endpoint for `href` in `format`. */
+async function fetchImage(
+  baseUrl: string,
+  href: string,
+  format: string,
+  { endpoint = "/_image", ...init }: RequestInit & { endpoint?: string } = {},
+) {
+  const query = new URLSearchParams({ href, w: "1", h: "1", f: format });
+  const response = await fetch(`${baseUrl}${endpoint}?${query}`, init);
+  return { status: response.status, body: await response.text() };
+}
+
+/**
+ * Image responses are public and cached, so nothing a route renders for a
+ * visitor may end up in one, whatever its path or type looks like. The files
+ * the static handler refuses stay out too.
+ */
+async function assertPagesAreNotImageSources(baseUrl: string) {
+  const headers = { cookie: "user=alice", "x-forwarded-for": "203.0.113.9" };
+  for (const href of ["/account", "/api/account.svg"]) {
+    const page = await fetch(`${baseUrl}${href}`, { headers });
+    assert.match(await page.text(), /account of alice/);
+  }
+  for (const [href, format] of [
+    ["/account", "svg"],
+    ["/account", "png"],
+    ["/api/account.svg", "svg"],
+    ["/api/pixel.png", "png"],
+    ["/.hidden.svg", "svg"],
+    ["/%2ehidden.svg", "svg"],
+    ["/_astro/..%2f.hidden.svg", "svg"],
+  ] as const) {
+    const { status, body } = await fetchImage(baseUrl, href, format, {
+      headers,
+    });
+    assert.ok(
+      status >= 400 && status < 500,
+      `/_image must refuse ${href} as ${format}, got ${status}`,
+    );
+    assert.doesNotMatch(body, /account of|alice|<svg/);
+  }
+  const { status, body } = await fetchImage(baseUrl, "/logo.svg", "svg");
+  assert.equal(status, 200, "a public SVG must still load");
+  assert.match(body, /<title>logo/);
+
+  // An on-demand image is allowed by its absolute URL, and rendered for nobody.
+  await assertImageLoads(baseUrl, `${baseUrl}/api/pixel.png`);
+  const remote = await fetchImage(
+    baseUrl,
+    `${baseUrl}/api/account.svg`,
+    "svg",
+    { headers },
+  );
+  assert.equal(remote.status, 200);
+  assert.match(remote.body, /account of nobody/);
+}
+
+/** The image route is not an image source, and asking for it blocks nothing. */
+async function assertImageRouteIsNotASource(baseUrl: string, href: string) {
+  const source = `${"/_image?href=".repeat(100)}${href}`;
+  const requests = Array.from({ length: 4 }, () =>
+    fetch(`${baseUrl}${source}`, { signal: AbortSignal.timeout(5000) }).then(
+      async (response) => {
+        await response.arrayBuffer();
+        return response.status;
+      },
+      (error: Error) => error.name,
+    ),
+  );
+  await Bun.sleep(200);
+  const image = await fetch(`${baseUrl}/_image?href=${href}&f=png`, {
+    signal: AbortSignal.timeout(5000),
+  }).then(
+    async (response) => {
+      await response.arrayBuffer();
+      return response.status;
+    },
+    (error: Error) => error.name,
+  );
+  assert.equal(image, 200, "other images must keep loading");
+  for (const status of await Promise.all(requests)) {
+    assert.ok(
+      typeof status === "number" && status >= 400 && status < 500,
+      `the image route must be refused as a source, got ${status}`,
+    );
+  }
+}
+
+/**
+ * An image request whose client left must not hold the outgoing requests that
+ * images and the app's own fetch() calls need.
+ */
+async function assertImagesLeaveRequestsFree(baseUrl: string, href: string) {
+  await fetch(`${baseUrl}${"/_image?href=".repeat(320)}${href}`, {
+    signal: AbortSignal.timeout(1000),
+  }).then(
+    (response) => response.arrayBuffer(),
+    () => undefined,
+  );
+  for (let round = 1; round <= 4; round += 1) {
+    const results = await Promise.all(
+      [`/_image?href=${href}&f=png`, "/api/service"].map((requestPath) =>
+        fetch(`${baseUrl}${requestPath}`, {
+          signal: AbortSignal.timeout(2000),
+        }).then(
+          async (response) => {
+            await response.arrayBuffer();
+            return response.status;
+          },
+          (error: Error) => error.name,
+        ),
+      ),
+    );
+    assert.deepEqual(
+      results,
+      [200, 200],
+      `an image and a route that calls fetch() must answer, round ${round}`,
+    );
+    await Bun.sleep(600);
+  }
+}
+
+/** An image host is asked only for its own images, with no other headers. */
+async function assertImageHostRequests(baseUrl: string) {
+  const headers = {
+    authorization: "Bearer alice",
+    cookie: "user=alice",
+    "x-forwarded-for": "203.0.113.9",
+  };
+  serviceRequests.length = 0;
+  const direct = await fetchImage(
+    baseUrl,
+    `${serviceUrl}/api/remote.png`,
+    "png",
+    { headers },
+  );
+  assert.equal(direct.status, 200);
+  assert.equal(serviceRequests.length, 1);
+
+  const moved = await fetchImage(baseUrl, "/api/moved.png", "png", { headers });
+  assert.ok(
+    moved.status >= 400 && moved.status < 500,
+    `a local source that redirects elsewhere returned ${moved.status}`,
+  );
+  for (const request of serviceRequests) {
+    for (const name of [...Object.keys(headers), "x-astro-bun-image-source"]) {
+      assert.equal(
+        request.headers.get(name),
+        null,
+        `${name} reached the image host`,
+      );
+    }
   }
 }
 
@@ -1028,10 +1199,12 @@ async function testStandalone() {
       path.join(site, "relocated-dist/client"),
     );
     await assertImageLoads(runner.baseUrl, pixelHref);
+    await assertImageLoads(runner.baseUrl, "/my pixel.png");
     await assertImageIgnoresHost(runner.baseUrl, pixelHref);
-    // Sources rendered on demand are loaded through the server itself.
-    await assertImageLoads(runner.baseUrl, "/api/pixel.png");
-    await assertImageIgnoresHost(runner.baseUrl, "/api/pixel.png");
+    await assertPagesAreNotImageSources(runner.baseUrl);
+    await assertImageRouteIsNotASource(runner.baseUrl, pixelHref);
+    await assertImagesLeaveRequestsFree(runner.baseUrl, pixelHref);
+    await assertImageHostRequests(runner.baseUrl);
     await assertImageSymlinkContained(runner.baseUrl, "/leak.svg");
     await assertImageCaseVariantContained(runner.baseUrl, relocated);
     await assertImageDataUriRefused(runner.baseUrl);
@@ -1464,6 +1637,60 @@ async function assertImageCaseVariantContained(
   }
 }
 
+/**
+ * An app can opt into Astro's generic endpoint, which requests local images,
+ * on-demand ones included, from the server itself.
+ */
+async function testGenericImageEndpoint() {
+  const port = await reservePort();
+  const custom = startWorkers("custom-server.ts", port);
+  try {
+    const baseUrl = `http://127.0.0.1:${port}`;
+    await waitFor(`${baseUrl}/api/worker`);
+    await assertImageLoads(baseUrl, "/api/pixel.png");
+    await assertImageIgnoresHost(baseUrl, "/api/pixel.png");
+    await assertImageRouteIsNotASource(baseUrl, "/api/pixel.png");
+    await assertImagesLeaveRequestsFree(baseUrl, "/api/pixel.png");
+    await assertImageHostRequests(baseUrl);
+  } finally {
+    custom.kill("SIGKILL");
+    await custom.exited;
+  }
+
+  const runner = await startRunner("standalone", "dist/server/entry.mjs");
+  try {
+    const href = await hashedPixelHref(path.join(site, "dist/client"));
+    await assertImageLoads(runner.baseUrl, href);
+    await assertImageIgnoresHost(runner.baseUrl, href);
+    await assertImageRouteIsNotASource(runner.baseUrl, href);
+    await assertImagesLeaveRequestsFree(runner.baseUrl, href);
+    await assertImageHostRequests(runner.baseUrl);
+    // The route that renders the source sees the visitor's address.
+    const { status, body } = await fetchImage(
+      runner.baseUrl,
+      "/api/account.svg",
+      "svg",
+      { headers: { "x-forwarded-for": "203.0.113.9" } },
+    );
+    assert.equal(status, 200);
+    assert.match(body, /from 203\.0\.113\.9/);
+    if (process.platform === "linux") {
+      // Another loopback address is not in trustedProxies.
+      const untrusted = await rawRequest(
+        Number(new URL(runner.baseUrl).port),
+        "/_image?href=/api/account.svg&f=svg",
+        { "X-Forwarded-For": "203.0.113.9" },
+        "localhost",
+        "127.0.0.5",
+      );
+      assert.equal(untrusted.status, 200);
+      assert.match(untrusted.body, /from 127\.0\.0\.5/);
+    }
+  } finally {
+    await runner.stop();
+  }
+}
+
 async function testNodeImageEndpoint() {
   // An app that opts into Astro's node endpoint reads local images from disk.
   const runner = await startRunner("standalone", "dist/server/entry.mjs");
@@ -1480,9 +1707,12 @@ async function testNodeImageEndpoint() {
   }
 }
 
-async function testBasePathImages(base: string) {
-  await symlink("../server/entry.mjs", path.join(site, "dist/client/leak.svg"));
-  const runner = await startRunner("standalone", "dist/server/entry.mjs");
+async function testBasePathImages(base: string, serverDir: string) {
+  await symlink(
+    `../${serverDir}/entry.mjs`,
+    path.join(site, "dist/client/leak.svg"),
+  );
+  const runner = await startRunner("standalone", `dist/${serverDir}/entry.mjs`);
   try {
     const response = await fetch(`${runner.baseUrl}${base}`);
     assert.equal(response.status, 200);
@@ -1560,10 +1790,7 @@ async function testImageNapiAndCollectionStorage() {
   for (const mode of ["standalone", "middleware"] as const) {
     const runner = await startRunner(mode, entry, elsewhere);
     try {
-      if (mode === "standalone") {
-        await assertImageLoads(runner.baseUrl, pixelHref);
-      }
-      await assertImageLoads(runner.baseUrl, "/api/pixel.png");
+      await assertImageLoads(runner.baseUrl, pixelHref);
 
       let response = await fetch(`${runner.baseUrl}/notes/hello`);
       assert.equal(response.status, 200, `${mode} /notes/hello`);
@@ -1817,8 +2044,12 @@ async function testMiddleware() {
     await assertUntrustedHostIgnored(runner.baseUrl);
     await assertForwardedAddress(runner.baseUrl);
     await assertPrerenderedRouting(runner.baseUrl);
-    await assertImageLoads(runner.baseUrl, "/api/pixel.png");
-    await assertImageIgnoresHost(runner.baseUrl, "/api/pixel.png");
+    // Read from disk, although this server serves no static files.
+    const pixelHref = await hashedPixelHref(path.join(site, "dist/client"));
+    await assertImageLoads(runner.baseUrl, pixelHref);
+    await assertImageIgnoresHost(runner.baseUrl, pixelHref);
+    await assertPagesAreNotImageSources(runner.baseUrl);
+    await assertImageRouteIsNotASource(runner.baseUrl, pixelHref);
     await assertImageDataUriRefused(runner.baseUrl);
     await assertActionNameNotDoubleDecoded(runner.baseUrl);
     await assertServerIsland(runner.baseUrl);
@@ -1897,8 +2128,10 @@ try {
     // searching for the default endpoint name.
     FIXTURE_BASE: "/docs/_images",
     FIXTURE_IMAGE_ROUTE: "/images",
+    // A name that is percent-encoded in a URL.
+    FIXTURE_SERVER_DIR: "my sérver",
   });
-  await testBasePathImages("/docs/_images");
+  await testBasePathImages("/docs/_images", "my sérver");
 
   // Astro 7.5's serverIslands.routePrefix rides along with this build.
   const islandPrefix =
@@ -1920,6 +2153,12 @@ try {
     FIXTURE_VENDOR_CHUNK: "1",
   });
   await testOrphanedDuringInit();
+
+  await run(["bunx", "astro", "build"], site, {
+    ADAPTER_MODE: "middleware",
+    FIXTURE_IMAGE_ENTRYPOINT: "astro/assets/endpoint/generic",
+  });
+  await testGenericImageEndpoint();
 
   await run(["bunx", "astro", "build"], site, {
     ADAPTER_MODE: "standalone",

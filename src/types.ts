@@ -44,7 +44,10 @@ export interface UserOptions {
 export interface Options extends UserOptions {
   /** Client output directory, relative to the server output directory. */
   client: string;
-  /** Route Astro serves the image endpoint on, without `base` (e.g. `/_image`). */
+  /**
+   * Route Astro serves an image endpoint other than the adapter's own on,
+   * without `base` (e.g. `/_image`).
+   */
   imageEndpointRoute?: string;
   experimentalDisableStreaming: boolean;
   host: string | boolean;
@@ -63,9 +66,9 @@ export interface BunRequestContext {
   /**
    * Port the request was received on, normally `server.port`. Used for the
    * `localhost` origin that replaces a `Host` header not listed in
-   * `security.allowedDomains`, and for the address Astro's image endpoint
-   * loads local sources from. Defaults to `PORT`, then Astro's configured
-   * `server.port`.
+   * `security.allowedDomains`, and by image endpoints that request local
+   * sources from the site, such as Astro's generic one. Defaults to `PORT`,
+   * then Astro's configured `server.port`.
    */
   serverPort?: number;
   /** Values exposed as `Astro.locals`. */

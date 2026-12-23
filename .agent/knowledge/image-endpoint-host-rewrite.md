@@ -1,11 +1,10 @@
-# Why /_image requests get their Host rewritten
+# What /_image does with local images
 
-Astro's production image endpoint (`astro/assets/endpoint/generic`) loads local sources by fetching them from `request.url`'s origin and forwards the incoming headers. Bun builds that origin from the client's `Host`, so before #36 a forged `Host` made the server request any host, cookies included (SSRF).
+Since 1.6.0, builds default to the adapter's own image endpoint (`src/image-endpoint.ts`, exported as `./image-endpoint.js`). It reads local images from `dist/client` under the same path rules as the static file handler and never requests the site itself. The reason is in `decisions/2026-12-22-own-image-endpoint.md`.
 
-The fix (#36, shipped in 1.0.0) keeps the generic endpoint, so images produced by on-demand routes can still be optimised, and only changes the origin:
-
-- On image endpoint requests whose `Host` is not in `security.allowedDomains`, the origin becomes the server's own listening protocol, address and port, and `X-Forwarded-Host/-Proto/-Port` are dropped so Astro cannot re-apply them.
-- The endpoint route is taken from Astro's resolved routes (`astro:routes:resolved`), not the configured string, so a custom `image.endpoint.route` is covered too.
-- In middleware mode the handler needs the listening port: pass `serverPort: server.port` (falls back to Astro's `server.port`, or `PORT`).
-
-A custom disk loader was tried first and dropped: it broke on-demand image sources and needed its own containment logic.
+- An image that a route renders on demand is not a file, so it gets a `404`. To optimize one, use its absolute URL and allow its path in `image.remotePatterns`, with a narrow `pathname`. `astro dev` still accepts it as a local image.
+- An `image.endpoint.entrypoint` set by the app or another integration is kept. Such an endpoint may request local images from the site, so only for it the adapter resolves the endpoint's route (`astro:routes:resolved`) and prepares its requests:
+  - a `Host` not in `security.allowedDomains` is replaced with the server's own protocol, address and port, and `X-Forwarded-Host/-Proto/-Port` are dropped (#36, 1.0.0);
+  - `X-Forwarded-For` carries the client address the adapter resolved;
+  - the image route itself, and a local URL that the app redirects to another site, are refused as sources.
+- The build warns when the entrypoint is `astro/assets/endpoint/generic`, whoever set it.

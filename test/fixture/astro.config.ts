@@ -23,6 +23,10 @@ export default defineConfig({
   image: {
     // A remote host allowed by name, as most apps that load remote images do.
     domains: ["cdn.example.com"],
+    // The app's own on-demand images, by their absolute URL.
+    remotePatterns: [
+      { protocol: "http", hostname: "127.0.0.1", pathname: "/api/**" },
+    ],
     ...(imageRoute
       ? {
           endpoint: { route: imageRoute },
@@ -61,6 +65,9 @@ export default defineConfig({
   // "preserve" writes src/pages/404/index.astro to 404/index.html; the other
   // formats always write 404.html.
   build: {
+    ...(process.env.FIXTURE_SERVER_DIR
+      ? { server: `./${process.env.FIXTURE_SERVER_DIR}/` }
+      : {}),
     format:
       process.env.FIXTURE_BUILD_FORMAT === "preserve"
         ? "preserve"
