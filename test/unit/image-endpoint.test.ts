@@ -287,3 +287,19 @@ describe.each(QUEUES)("the queue of $name files", ({ name, size, fill }) => {
     await empty;
   });
 });
+
+test("a file that grew while it waited waits for its new size", async () => {
+  const file = await createFile("growing.png", MB);
+  const releaseSmall = await fillQueue(QUEUES[1]!.fill);
+  const releaseLarge = await fillQueue(QUEUES[0]!.fill);
+  sources.length = 0;
+  const response = respond("/growing.png");
+  await Bun.sleep(50);
+  await truncate(file, 20 * MB);
+  releaseSmall();
+  await Bun.sleep(50);
+  expect(sources).toHaveLength(0);
+  releaseLarge();
+  expect((await response).status).toBe(200);
+  for (const { fill } of QUEUES) await expectQueueEmpty(fill);
+});

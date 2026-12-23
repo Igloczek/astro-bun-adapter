@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 
 import type { APIRoute } from "astro";
 import { imageConfig } from "astro:assets";
@@ -45,12 +45,22 @@ async function loadLocalImage(
     removeBase(source.pathname, import.meta.env.BASE_URL),
   );
   if (!file) return { kind: "not-found" };
-  const release = await holdSourceBytes(file.size, signal);
-  if (!release) return { kind: "failed" };
-  cleanups.push(release);
-  // Another service may never answer, which must not block other images.
-  if (!releasesSources()) {
-    signal.addEventListener("abort", release, { once: true });
+  let { size } = file;
+  let hasRoom = false;
+  while (!hasRoom) {
+    const release = await holdSourceBytes(size, signal);
+    if (!release) return { kind: "failed" };
+    cleanups.push(release);
+    // Another service may never answer, which must not block other images.
+    if (!releasesSources()) {
+      signal.addEventListener("abort", release, { once: true });
+    }
+    // A file that grew while it waited needs a turn for its new size.
+    const current = await stat(file.path);
+    if (signal.aborted) return { kind: "failed" };
+    hasRoom = current.size <= size;
+    if (!hasRoom) release();
+    size = current.size;
   }
   const buffer = await readFile(file.path);
   if (releasesSources()) cleanups.unshift(() => freeSource(buffer));

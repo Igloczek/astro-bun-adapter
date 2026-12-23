@@ -72,7 +72,7 @@ export async function holdSourceBytes(size: number, signal: AbortSignal) {
 
 /**
  * Frees a source now instead of at the next garbage collection, which can be
- * many large files later. Memory it shares with other buffers stays.
+ * many large files later. A buffer that is part of a larger one stays.
  */
 export function freeSource({ buffer, byteLength }: Buffer<ArrayBuffer>) {
   if (byteLength === buffer.byteLength) buffer.transfer(0);
