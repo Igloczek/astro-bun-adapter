@@ -148,7 +148,7 @@ Start it with `bun ./supervisor.ts`. Give `command` the server executable and it
 
 When a route leaves a promise rejection unhandled, Bun's default is to exit, which drops every other request in flight. From the first request that the app handles, the adapter logs the error and keeps the server running instead, in both modes. Until then the process still exits, so a failed startup isn't hidden: in your own server, finish startup before you call `Bun.serve()`.
 
-This covers the whole process, background jobs included, also if you start Bun with `--unhandled-rejections=throw`. To decide yourself, add a listener. The adapter then does nothing, and this one exits:
+This covers the whole process, background jobs included, also if you start Bun with `--unhandled-rejections=throw`. If a standalone and a middleware build run in one process, the protection ends during shutdown once the standalone server has drained, even if your own server is still finishing requests. To decide yourself, add your own listener with `process.on`. The adapter then does nothing, and this one exits:
 
 ```ts
 process.on("unhandledRejection", (reason) => {
@@ -156,6 +156,8 @@ process.on("unhandledRejection", (reason) => {
   process.exit(1);
 });
 ```
+
+Use `process.on`, not a one-shot listener: with `once` or `prependOnceListener`, the adapter may log the error as well.
 
 If your app or server has its own shutdown handler, catch its errors and call `process.exit(1)`. Otherwise a cleanup that fails may only be logged, and the process may exit with code `0`, or not exit until it is killed or reaches `shutdownTimeout`. Uncaught exceptions, such as an error thrown in a timer, still end the process.
 
