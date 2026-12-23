@@ -1,4 +1,14 @@
-import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  mock,
+  test,
+} from "bun:test";
+import * as fs from "node:fs/promises";
 import {
   mkdir,
   mkdtemp,
@@ -25,6 +35,39 @@ await mock.module("virtual:igloczek-astro-bun-adapter:config", () => ({
 }));
 const imageConfig = { service: { entrypoint: "" } };
 await mock.module("astro:assets", () => ({ imageConfig }));
+type Read = (
+  buffer: Buffer,
+  offset: number,
+  length: number,
+  position: number,
+) => Promise<{ bytesRead: number }>;
+const plainRead = (read: Read, ...options: Parameters<Read>) =>
+  read(...options);
+/** How a source file is read, so that a test can change the file meanwhile. */
+let onRead = plainRead;
+/** Memory the sources were read into. */
+let targets: Buffer[] = [];
+const { open } = fs;
+await mock.module("node:fs/promises", () => ({
+  ...fs,
+  async open(file: string) {
+    const handle = await open(file);
+    const read = handle.read.bind(handle) as Read;
+    const close = handle.close.bind(handle);
+    openFiles += 1;
+    return Object.assign(handle, {
+      read(...options: Parameters<Read>) {
+        targets.push(options[0]);
+        return onRead(read, ...options);
+      },
+      close() {
+        openFiles -= 1;
+        return close();
+      },
+    });
+  },
+}));
+let openFiles = 0;
 let finishWork = () => {};
 /** Sources the image service was given. */
 const sources: Buffer[] = [];
@@ -63,7 +106,7 @@ const logger = {
   error: (message: string) => logged.push(message),
 };
 
-async function respond(
+function start(
   href: string,
   init: RequestInit = {},
   outcome?: "fail" | "hang" | "work",
@@ -71,8 +114,28 @@ async function respond(
   const url = new URL("http://localhost:4321/docs/images");
   url.searchParams.set("href", href);
   if (outcome) url.searchParams.set(outcome, "");
-  const context = { request: new Request(url, init), logger };
-  return GET(context as unknown as APIContext);
+  const request = new Request(url, init);
+  // The queue listens for a visitor who leaves once a request is in it.
+  let joined = Promise.withResolvers<void>();
+  const { signal } = request;
+  const listen = signal.addEventListener.bind(signal);
+  signal.addEventListener = (...options: Parameters<typeof listen>) => {
+    listen(...options);
+    joined.resolve();
+  };
+  const context = { request, logger };
+  return {
+    response: Promise.resolve(GET(context as unknown as APIContext)),
+    /** Waits until the request joins the queue, or joins it again. */
+    joinsQueue: async () => {
+      await joined.promise;
+      joined = Promise.withResolvers();
+    },
+  };
+}
+
+function respond(...options: Parameters<typeof start>) {
+  return start(...options).response;
 }
 
 async function load(href: string) {
@@ -82,7 +145,12 @@ async function load(href: string) {
 const MB = 1024 * 1024;
 
 /** A file size of each queue, and what fills that queue. */
-const QUEUES = [
+interface Queue {
+  name: string;
+  size: number;
+  fill: number[];
+}
+const QUEUES: Queue[] = [
   { name: "large", size: 9 * MB, fill: [1000 * MB] },
   { name: "small", size: MB, fill: Array<number>(8).fill(8 * MB) },
 ];
@@ -199,8 +267,8 @@ describe.each(QUEUES)("the queue of $name files", ({ name, size, fill }) => {
     await createFile("waiting.png", size);
     sources.length = 0;
     const release = await fillQueue(fill);
-    const response = respond("/waiting.png");
-    await Bun.sleep(50);
+    const { response, joinsQueue } = start("/waiting.png");
+    await joinsQueue();
     expect(sources).toHaveLength(0);
     release();
     expect((await response).status).toBe(200);
@@ -227,8 +295,8 @@ describe.each(QUEUES)("the queue of $name files", ({ name, size, fill }) => {
     ] as const) {
       await createFile("failing.png", size);
       const release = await fillQueue(fill);
-      const response = respond("/failing.png");
-      await Bun.sleep(50);
+      const { response, joinsQueue } = start("/failing.png");
+      await joinsQueue();
       await change();
       release();
       expect((await response).status).toBe(status);
@@ -242,8 +310,10 @@ describe.each(QUEUES)("the queue of $name files", ({ name, size, fill }) => {
     logged.length = 0;
     const release = await fillQueue(fill);
     const visitor = new AbortController();
-    const response = respond("/left.png", { signal: visitor.signal });
-    await Bun.sleep(50);
+    const { response, joinsQueue } = start("/left.png", {
+      signal: visitor.signal,
+    });
+    await joinsQueue();
     visitor.abort();
     // Without a body, so it is never cached for other visitors.
     expect((await response).body).toBeNull();
@@ -288,18 +358,112 @@ describe.each(QUEUES)("the queue of $name files", ({ name, size, fill }) => {
   });
 });
 
-test("a file that grew while it waited waits for its new size", async () => {
-  const file = await createFile("growing.png", MB);
-  const releaseSmall = await fillQueue(QUEUES[1]!.fill);
-  const releaseLarge = await fillQueue(QUEUES[0]!.fill);
-  sources.length = 0;
-  const response = respond("/growing.png");
-  await Bun.sleep(50);
-  await truncate(file, 20 * MB);
-  releaseSmall();
-  await Bun.sleep(50);
-  expect(sources).toHaveLength(0);
-  releaseLarge();
-  expect((await response).status).toBe(200);
-  for (const { fill } of QUEUES) await expectQueueEmpty(fill);
+describe("a file that changes", () => {
+  const [large, small] = QUEUES as [Queue, Queue];
+  beforeEach(() => {
+    sources.length = 0;
+    targets = [];
+  });
+  afterEach(async () => {
+    onRead = plainRead;
+    expect(openFiles).toBe(0);
+    for (const { fill } of QUEUES) await expectQueueEmpty(fill);
+  });
+
+  test("waits for its new size when it grew while it waited", async () => {
+    const file = await createFile("growing.png", MB);
+    const releaseSmall = await fillQueue(small.fill);
+    const releaseLarge = await fillQueue(large.fill);
+    const { response, joinsQueue } = start("/growing.png");
+    await joinsQueue();
+    await truncate(file, 20 * MB);
+    releaseSmall();
+    await joinsQueue();
+    expect(sources).toHaveLength(0);
+    releaseLarge();
+    expect((await response).status).toBe(200);
+  });
+
+  test("gives its old share back when it grew within its queue", async () => {
+    const file = await createFile("growing.png", 10 * MB);
+    const release = await fillQueue(large.fill);
+    const { response, joinsQueue } = start("/growing.png");
+    await joinsQueue();
+    await truncate(file, 250 * MB);
+    release();
+    expect((await response).status).toBe(200);
+  });
+
+  test("waits for its new size when it grew during the read", async () => {
+    const file = await createFile("growing.png", MB);
+    const release = await fillQueue(large.fill);
+    onRead = async (read, ...options) => {
+      await truncate(file, 20 * MB);
+      return read(...options);
+    };
+    const { response, joinsQueue } = start("/growing.png");
+    await joinsQueue();
+    await joinsQueue();
+    expect(sources).toHaveLength(0);
+    expect(targets[0]).toHaveLength(0);
+    release();
+    // Never cut off at the size it had before.
+    expect(await (await response).text()).toHaveLength(20 * MB);
+  });
+
+  test("passes on only what was read when it got shorter", async () => {
+    const file = path.join(client, "shrinking.png");
+    await writeFile(file, "a longer image");
+    onRead = async (read, ...options) => {
+      await truncate(file, 8);
+      return read(...options);
+    };
+    expect(await load("/shrinking.png")).toBe("a longer");
+  });
+
+  test("is read again when it was written anew during the read", async () => {
+    const file = path.join(client, "rewritten.png");
+    await writeFile(file, "the old image");
+    onRead = async (read, ...options) => {
+      onRead = async () => {
+        onRead = plainRead;
+        await writeFile(file, "a new one");
+        return { bytesRead: 0 };
+      };
+      return read(options[0], options[1], 4, options[3]);
+    };
+    expect(await load("/rewritten.png")).toBe("a new one");
+  });
+
+  test("is read whole when it arrives in parts", async () => {
+    await writeFile(path.join(client, "parts.png"), "in small parts");
+    onRead = (read, buffer, offset, length, position) =>
+      read(buffer, offset, Math.min(length, 3), position);
+    expect(await load("/parts.png")).toBe("in small parts");
+  });
+
+  test("fails when it never delivers the size it reports", async () => {
+    await createFile("short.png", MB);
+    onRead = async () => ({ bytesRead: 0 });
+    expect((await respond("/short.png")).status).toBe(500);
+  });
+
+  test("closes the file when the read fails", async () => {
+    await createFile("broken.png", MB);
+    onRead = () => Promise.reject(new Error("broken disk"));
+    expect((await respond("/broken.png")).status).toBe(500);
+  });
+
+  test("isn't passed on for a visitor who leaves during the read", async () => {
+    await createFile("left.png", MB);
+    const visitor = new AbortController();
+    onRead = (read, ...options) => {
+      visitor.abort();
+      return read(...options);
+    };
+    const response = await respond("/left.png", { signal: visitor.signal });
+    expect(response.body).toBeNull();
+    expect(sources).toHaveLength(0);
+    expect(targets[0]).toHaveLength(0);
+  });
 });

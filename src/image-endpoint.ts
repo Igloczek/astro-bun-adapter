@@ -1,5 +1,3 @@
-import { readFile, stat } from "node:fs/promises";
-
 import type { APIRoute } from "astro";
 import { imageConfig } from "astro:assets";
 import {
@@ -8,7 +6,7 @@ import {
 } from "astro/assets/endpoint/shared";
 import * as config from "virtual:igloczek-astro-bun-adapter:config";
 
-import { freeSource, holdSourceBytes } from "./image-queue.js";
+import { freeSource, holdSourceBytes, readSource } from "./image-queue.js";
 import { findClientImage } from "./serve-static.js";
 import { removeBase } from "./shared.js";
 
@@ -46,8 +44,8 @@ async function loadLocalImage(
   );
   if (!file) return { kind: "not-found" };
   let { size } = file;
-  let hasRoom = false;
-  while (!hasRoom) {
+  let buffer: Buffer<ArrayBuffer> | undefined;
+  while (!buffer) {
     const release = await holdSourceBytes(size, signal);
     if (!release) return { kind: "failed" };
     cleanups.push(release);
@@ -55,16 +53,17 @@ async function loadLocalImage(
     if (!releasesSources()) {
       signal.addEventListener("abort", release, { once: true });
     }
-    // A file that grew while it waited needs a turn for its new size.
-    const current = await stat(file.path);
-    if (signal.aborted) return { kind: "failed" };
-    hasRoom = current.size <= size;
-    if (!hasRoom) release();
-    size = current.size;
+    // A file that grew needs a turn for its new size.
+    ({ buffer, size } = await readSource(file.path, size));
+    if (!buffer) release();
   }
-  const buffer = await readFile(file.path);
-  if (releasesSources()) cleanups.unshift(() => freeSource(buffer));
-  return { kind: "loaded", buffer };
+  const loaded = buffer;
+  if (signal.aborted) {
+    freeSource(loaded);
+    return { kind: "failed" };
+  }
+  if (releasesSources()) cleanups.unshift(() => freeSource(loaded));
+  return { kind: "loaded", buffer: loaded };
 }
 
 export const GET: APIRoute = async ({ request, logger }) => {
