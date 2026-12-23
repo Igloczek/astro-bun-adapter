@@ -2,6 +2,13 @@
 
 All notable changes are documented here. This project follows Semantic Versioning.
 
+## 1.7.2 - 2026-12-23
+
+### Fixed
+
+- **Optimizing many large images at the same time takes much less memory.** `/_image` limits how much it reads from local image files at once, and further images wait for their turn. An image whose visitor leaves while it waits is not processed. When many very large originals are requested together, the last of them can take longer than before.
+- **Ordinary images don't wait behind large ones.** While many large files are being optimized, small images load much faster than before.
+
 ## 1.7.1 - 2026-12-23
 
 ### Fixed
