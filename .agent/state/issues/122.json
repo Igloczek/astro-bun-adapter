@@ -34,7 +34,14 @@
       ]
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-23T09:37:12Z",
+      "by": "workflow:dc57efb6436d0591773acb8614c531a7",
+      "text": "Fixed in v1.6.2: a standalone server compiled with `bun compile ./dist/server/entry.mjs --asset dist/client` serves public files, prerendered pages and local Astro images like the uncompiled build. The issue stays open until the reporter confirms.",
+      "evidence": "`testCompiledServer` in `scripts/integration.ts` builds with that command and checks a public file, prerendered pages and local images. In a fresh Astro 7.5.3 app on Bun 1.5.0 (Linux), the compiled server returned 404 for all of them with 1.6.1 from npm; with 1.6.2 it returned 200 and the same content as the uncompiled server."
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -58,6 +65,11 @@
       "at": "2026-12-23T09:34:27Z",
       "by": "workflow:dc57efb6436d0591773acb8614c531a7",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-23T09:37:12Z",
+      "by": "workflow:dc57efb6436d0591773acb8614c531a7",
+      "action": "position"
     }
   ]
 }
