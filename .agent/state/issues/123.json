@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/astro-bun-adapter",
+  "issue": 123,
+  "title": "Three clean-ups in the test scripts; nothing that ships changes: scripts/integration.ts testPreview can leave the preview process running when a check fails; waitFor gives astro preview only 5 seconds to start; test/unit/release-version.test.ts fails when the checkout path contains a space.",
+  "kind": "issue",
+  "reporter": "Igloczek",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "Three clean-ups in the test scripts; nothing that ships changes: scripts/integration.ts testPreview can leave the preview process running when a check fails; waitFor gives astro preview only 5 seconds to start; test/unit/release-version.test.ts fails when the checkout path contains a space.",
+  "acceptance": "testPreview stops the preview process when a check fails; waitFor allows more than 5 seconds for astro preview to start; test/unit/release-version.test.ts passes from a checkout path that contains a space.",
+  "items": [
+    {
+      "id": "original",
+      "summary": "Three clean-ups in the test scripts; nothing that ships changes: scripts/integration.ts testPreview can leave the preview process running when a check fails; waitFor gives astro preview only 5 seconds to start; test/unit/release-version.test.ts fails when the checkout path contains a space.",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-23T08:31:59Z",
+      "by": "Chief of staff (daily sweep)",
+      "action": "init"
+    }
+  ]
+}
