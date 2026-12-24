@@ -53,6 +53,13 @@ const STATUS_TEXT = {
 };
 
 /** The file or the site's config can change, so an answer is never stored. */
+function answer(status: keyof typeof STATUS_TEXT) {
+  return new Response(STATUS_TEXT[status], {
+    status,
+    headers: { "Cache-Control": "no-store" },
+  });
+}
+
 function refuse(
   { status, cause, level }: Failure,
   name: string,
@@ -63,10 +70,12 @@ function refuse(
       `${JSON.stringify(name)} in the client output ${cause} This is logged once per file.`,
     );
   }
-  return new Response(STATUS_TEXT[status], {
-    status,
-    headers: { "Cache-Control": "no-store" },
-  });
+  return answer(status);
+}
+
+/** Reads a size as the image services do. */
+function isNegative(size: string | null) {
+  return size !== null && Number.parseInt(size) < 0;
 }
 
 /** How the services start a warning about a file that they pass on unchanged. */
@@ -167,6 +176,15 @@ export const GET: APIRoute = async ({ request, logger, cache }) => {
   const query = new URL(request.url).searchParams;
   let isImage = false;
   try {
+    // No image service can make an image with a negative size.
+    if (isNegative(query.get("w")) || isNegative(query.get("h"))) {
+      if (isFirst("negative size")) {
+        logger.warn(
+          "An image was requested with a negative width or height, which no image service can make. If a page of your site does this, correct the size there. This is logged once.",
+        );
+      }
+      return answer(400);
+    }
     const response = await handleImageRequest({
       request,
       logger: logOncePerFile(logger, query.get("href"), () => source?.name),

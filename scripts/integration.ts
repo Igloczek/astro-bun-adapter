@@ -1106,11 +1106,20 @@ async function assertOnlyImagesAreSources(
     ["logo.svg", { f: "webp" }],
     ["photo", { f: "bogus" }],
     ["photo", { f: "png", background: "bogus" }],
+    ["photo", { f: "png", w: "-1" }],
+    ["photo", { f: "png", h: "-1" }],
   ] as [string, Record<string, string>][]) {
     const actual = await status(name, options);
     const asked = `${name} as ${JSON.stringify(options)}`;
     assert.equal(actual, 400, `${endpoint} answered ${actual} for ${asked}`);
   }
+  const remote = new URLSearchParams({
+    href: "https://cdn.example.com/photo.png",
+    w: "-1",
+  });
+  const refused = await fetch(`${baseUrl}${base}${endpoint}?${remote}`);
+  assert.equal(refused.status, 400, "a negative size of a remote image");
+  assert.equal(refused.headers.get("cache-control"), "no-store");
   for (const format of [{}, { f: "svg" }] as Record<string, string>[]) {
     assert.equal(await status("logo.svg", format), 200, "an SVG must load");
   }

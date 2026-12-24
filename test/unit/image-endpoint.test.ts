@@ -94,6 +94,7 @@ await mock.module("astro/assets/endpoint/shared", () => ({
       url: URL,
     ) => Promise<{ kind: string; buffer?: Buffer }>;
   }) {
+    handled++;
     const url = new URL(request.url);
     const href = url.searchParams.get("href");
     if (!href) throw new Error("no source");
@@ -128,6 +129,8 @@ await mock.module("astro/assets/endpoint/shared", () => ({
     return new Response(buffer ? buffer.toString() : kind);
   },
 }));
+/** Requests that got as far as Astro, which loads the image. */
+let handled = 0;
 /** What the image service throws, whatever it is asked for. */
 let failure: Error | undefined;
 /** What the image service warns about, whatever it is asked for. */
@@ -831,9 +834,8 @@ describe("a request for a real image that can't succeed", () => {
     ["format", { f: "heif" }],
     ["format", { f: "heif", q: "80" }],
     ["format", { f: "jp2" }],
-    ["width", { f: "webp", w: "-1" }],
     ["width", { f: "webp", w: "9999999999" }],
-    ["height", { f: "webp", h: "-1" }],
+    ["height", { f: "webp", h: "9999999999" }],
     ["quality", { f: "webp", q: "0" }],
     ["quality", { f: "webp", q: "101" }],
     ["quality", { f: "png", q: "constructor" }],
@@ -849,6 +851,35 @@ describe("a request for a real image that can't succeed", () => {
     expect(logged).toHaveLength(1);
     expect(logged[0]).toContain(`"${name}"`);
     expect(logged[0]).toContain(option);
+  });
+
+  test("refuses a negative size before it loads anything", async () => {
+    handled = 0;
+    logged.length = 0;
+    const hrefs = ["/real.png", "https://cdn.example.com/a.png"];
+    const sizes = [{ w: "-1" }, { h: "-20px" }, { w: "-1", h: "-1" }];
+    for (const service of ["astro/assets/services/sharp", "./custom.js"]) {
+      imageConfig.service.entrypoint = service;
+      for (const href of hrefs) {
+        for (const size of sizes as Record<string, string>[]) {
+          const response = await respond(href, {}, undefined, size);
+          expect(response.status).toBe(400);
+          expect(response.headers.get("cache-control")).toBe("no-store");
+          expect(cacheOptions.pop()).toBe(false);
+        }
+      }
+    }
+    expect(handled).toBe(0);
+    expect(logged).toHaveLength(1);
+    expect(logged[0]).toContain("negative width or height");
+
+    const allowed = [{ w: "0", h: "-0" }, { w: "x" }, { h: "" }, { w: "2" }];
+    for (const size of allowed as Record<string, string>[]) {
+      expect((await respond("/real.png", {}, undefined, size)).status).toBe(
+        200,
+      );
+    }
+    expect(handled).toBe(allowed.length);
   });
 
   test.each([
