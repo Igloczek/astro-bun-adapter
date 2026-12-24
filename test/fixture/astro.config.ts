@@ -35,6 +35,7 @@ export default defineConfig({
   image: {
     // A remote host allowed by name, as most apps that load remote images do.
     domains: ["cdn.example.com"],
+    dangerouslyProcessSVG: Boolean(process.env.FIXTURE_NO_IMAGE_LIMIT),
     // The app's own on-demand images, by their absolute URL.
     remotePatterns: [
       { protocol: "http", hostname: "127.0.0.1", pathname: "/api/**" },

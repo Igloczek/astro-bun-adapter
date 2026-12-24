@@ -2,6 +2,14 @@
 
 All notable changes are documented here. This project follows Semantic Versioning.
 
+## 1.8.2 - 2026-12-24
+
+### Fixed
+
+- **`/_image` answers `400` instead of `500` when a request asks for something the image service can't do.** Examples are an SVG in another format while `image.dangerouslyProcessSVG` is off, an unknown output format, a negative width, or a quality over 100. With `@astrojs/image-napi`, some of these still answer with the unchanged image, as before.
+- **A visitor can no longer fill the log by repeating such requests.** The log names each cause once for each file, and says what to change if a page of your site makes the request. The same goes for a damaged image, which still answers `500`, and for the warning that an image, such as an `.ico`, is used unoptimized. Faults of the server, such as a crash or a disk error, are still logged every time.
+- **The log says why a `.json`, `.css` or similar file is refused as an image.** It said that the file was missing.
+
 ## 1.8.1 - 2026-12-24
 
 ### Fixed

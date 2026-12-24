@@ -38,7 +38,10 @@ async function setSizeLimit(imageSourceSizeLimit: number) {
   }));
 }
 await setSizeLimit(Number.MAX_SAFE_INTEGER);
-const imageConfig = { service: { entrypoint: "" } };
+const imageConfig = {
+  service: { entrypoint: "", config: {} as Record<string, unknown> },
+  dangerouslyProcessSVG: false,
+};
 await mock.module("astro:assets", () => ({ imageConfig }));
 type Read = (
   buffer: Buffer,
@@ -82,8 +85,10 @@ await mock.module("astro/assets/endpoint/shared", () => ({
   async handleImageRequest({
     request,
     loadLocalImage,
+    logger: usedLogger,
   }: {
     request: Request;
+    logger: typeof logger;
     loadLocalImage: (
       src: string,
       url: URL,
@@ -99,12 +104,18 @@ await mock.module("astro/assets/endpoint/shared", () => ({
     if (url.searchParams.has("fail")) throw new Error("bad image");
     if (url.searchParams.has("range") && buffer)
       throw new RangeError("Invalid array length");
+    if (failure) throw failure;
+    if (warning) usedLogger.warn(warning);
     if (url.searchParams.has("sharp") && buffer) {
       const { data } = await sharpService.transform(
         buffer,
-        { src: href, format: "webp" },
-        { service: { entrypoint: "", config: {} } } as never,
-        logger as never,
+        (await sharpService.parseURL(
+          url,
+          imageConfig as never,
+          logger as never,
+        ))!,
+        imageConfig as never,
+        usedLogger as never,
       );
       return new Response(Buffer.from(data));
     }
@@ -117,6 +128,10 @@ await mock.module("astro/assets/endpoint/shared", () => ({
     return new Response(buffer ? buffer.toString() : kind);
   },
 }));
+/** What the image service throws, whatever it is asked for. */
+let failure: Error | undefined;
+/** What the image service warns about, whatever it is asked for. */
+let warning: string | undefined;
 const { GET } = await import("../../src/image-endpoint.ts");
 const { holdSourceBytes } = await import("../../src/image-queue.ts");
 
@@ -139,10 +154,14 @@ function start(
   href: string,
   init: RequestInit = {},
   outcome?: "damaged" | "fail" | "hang" | "range" | "sharp" | "work",
+  query: Record<string, string> = { f: "webp" },
 ) {
   const url = new URL("http://localhost:4321/docs/images");
   url.searchParams.set("href", href);
   if (outcome) url.searchParams.set(outcome, "");
+  for (const [name, value] of Object.entries(query)) {
+    url.searchParams.set(name, value);
+  }
   const request = new Request(url, init);
   // The queue listens for a visitor who leaves once a request is in it.
   let joined = Promise.withResolvers<void>();
@@ -750,5 +769,214 @@ describe("a file that is not an image", () => {
       expect([name, response.status]).toEqual([name, status]);
       expect(sources).toHaveLength(given);
     }
+  });
+});
+
+describe("a request for a real image that can't succeed", () => {
+  const PIXEL = path.resolve(
+    import.meta.dir,
+    "../fixture/src/assets/pixel.png",
+  );
+  const SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="4" height="3"/>`;
+  /** Asks the real Sharp service, twice and under two paths. */
+  async function ask(name: string, options: Record<string, string>) {
+    logged.length = 0;
+    const responses = [];
+    for (const href of [`/${name}`, `/docs/./${name}?v=2`]) {
+      responses.push(await respond(href, {}, "sharp", options));
+    }
+    const [first, second] = responses as [Response, Response];
+    expect(second.status).toBe(first.status);
+    return first;
+  }
+  beforeEach(async () => {
+    imageConfig.service.entrypoint = "astro/assets/services/sharp";
+    cacheOptions.length = 0;
+    await writeFile(
+      path.join(client, "real.png"),
+      await Bun.file(PIXEL).bytes(),
+    );
+  });
+  afterEach(async () => {
+    failure = undefined;
+    warning = undefined;
+    imageConfig.dangerouslyProcessSVG = false;
+    imageConfig.service.config = {};
+    for (const { fill } of QUEUES) await expectQueueEmpty(fill);
+  });
+
+  test("answers 400 for an SVG in another format, and says what to change", async () => {
+    await writeFile(path.join(client, "drawing.svg"), SVG);
+    const response = await ask("drawing.svg", { f: "webp" });
+    expect(response.status).toBe(400);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.text()).not.toContain("drawing");
+    expect(cacheOptions).toEqual([false, false]);
+    expect(logged).toHaveLength(1);
+    expect(logged[0]).toContain('"drawing.svg"');
+    expect(logged[0]).toContain('format="svg"');
+    expect(logged[0]).toContain("image.dangerouslyProcessSVG");
+
+    for (const options of [{}, { f: "svg" }]) {
+      expect((await ask("drawing.svg", options as never)).status).toBe(200);
+      expect(logged).toHaveLength(0);
+    }
+    imageConfig.dangerouslyProcessSVG = true;
+    expect((await ask("drawing.svg", { f: "webp" })).status).toBe(200);
+  });
+
+  test.each([
+    ["format", { f: "bogus" }],
+    ["format", { f: "" }],
+    ["format", { f: "heif" }],
+    ["format", { f: "jp2" }],
+    ["width", { f: "webp", w: "-1" }],
+    ["width", { f: "webp", w: "9999999999" }],
+    ["height", { f: "webp", h: "-1" }],
+    ["quality", { f: "webp", q: "0" }],
+    ["quality", { f: "webp", q: "101" }],
+    ["quality", { f: "png", q: "constructor" }],
+    ["fit", { f: "webp", w: "1", h: "1", fit: "constructor" }],
+    ["position", { f: "webp", w: "1", h: "1", position: "bogus" }],
+    ["background", { f: "webp", background: "bogus" }],
+  ])("answers 400 for a %s it can't have: %j", async (option, options) => {
+    const name = `${Bun.hash(JSON.stringify(options))}.png`;
+    await writeFile(path.join(client, name), await Bun.file(PIXEL).bytes());
+    const response = await ask(name, options);
+    expect(response.status).toBe(400);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(logged).toHaveLength(1);
+    expect(logged[0]).toContain(`"${name}"`);
+    expect(logged[0]).toContain(option);
+  });
+
+  test.each([
+    ["cut-off", Buffer.from("\x89PNG\r\n\x1a\n and then nothing", "latin1")],
+    ["junk.png", Buffer.from("not a PNG any more")],
+    ["nothing.png", Buffer.alloc(0)],
+  ])("answers 500 for the damaged %s, logged once", async (name, content) => {
+    await writeFile(path.join(client, name), content);
+    expect((await ask(name, { f: "webp" })).status).toBe(500);
+    expect(logged).toHaveLength(1);
+    expect(logged[0]).toContain(`"${name}"`);
+  });
+
+  test("logs a file that is used unoptimized once", async () => {
+    const icon = Buffer.concat([
+      Buffer.from([0, 0, 1, 0, 1, 0, 1, 1, 0, 0, 1, 0, 32, 0]),
+      Buffer.alloc(40),
+    ]);
+    for (const name of ["one.ico", "two.ico"]) {
+      await writeFile(path.join(client, name), icon);
+      expect((await ask(name, { f: "webp" })).status).toBe(200);
+      expect(logged).toHaveLength(1);
+      expect(logged[0]).toContain("could not optimize");
+    }
+  });
+
+  test.each([
+    ["Astro could not optimize image", "with a service (reason %)."],
+    ["Astro expected an SVG for", "but the source is %."],
+  ])("logs '%s' once for a file, whatever the reason", async (opening, end) => {
+    const name = `${Bun.hash(opening)}.png`;
+    await writeFile(path.join(client, name), "content");
+    logged.length = 0;
+    for (let reason = 0; reason < 3; reason++) {
+      warning = `${opening} "/${name}" ${end.replace("%", String(reason))}`;
+      expect((await respond(`/${name}`)).status).toBe(200);
+    }
+    expect(logged).toHaveLength(1);
+    expect(logged[0]).toContain(name);
+  });
+
+  test("passes on any other warning of the service every time", async () => {
+    logged.length = 0;
+    for (const width of [1, 2, 2]) {
+      warning = `"/real.png" is narrow at ${width}`;
+      expect((await respond("/real.png")).status).toBe(200);
+      expect(logged.pop()).toBe(warning);
+    }
+    expect(logged).toHaveLength(0);
+  });
+
+  test("logs a fault of the server every time", async () => {
+    // None of these is about what was asked for, although some look like it.
+    for (const [error, options] of [
+      [new Error("Could not find Sharp"), {}],
+      [new Error("Expected valid kernel name for kernel but received x"), {}],
+      [new RangeError("Out of memory"), {}],
+      [new TypeError("undefined is not an object"), {}],
+      // Not in the request, so it comes from the site's own config.
+      [
+        new Error(
+          "Expected integer between 1 and 100 for quality but received 500 of type number",
+        ),
+        {},
+      ],
+      [
+        new Error(
+          "Expected integer between 1 and 100 for quality but received 500 of type number",
+        ),
+        { q: "high" },
+      ],
+    ] as [Error, Record<string, string>][]) {
+      failure = error;
+      logged.length = 0;
+      for (let request = 0; request < 2; request++) {
+        const response = await respond("/real.png", {}, undefined, options);
+        expect(response.status).toBe(500);
+      }
+      expect(logged).toHaveLength(2);
+      expect(logged[0]).toContain(error.message);
+    }
+    failure = undefined;
+    logged.length = 0;
+    onRead = () => Promise.reject(new Error("broken disk"));
+    await respond("/real.png");
+    await respond("/real.png");
+    onRead = plainRead;
+    expect(logged).toHaveLength(2);
+  });
+
+  test("recognises the errors of the other built-in service", async () => {
+    // Its texts, because it is only installed in the packed fixture.
+    for (const [message, asked, status] of [
+      [
+        'SVG image processing is disabled, but the source for "/a" is an SVG.',
+        {},
+        400,
+      ],
+      [
+        "The @napi-rs/image service cannot output `gif` images.",
+        { f: "gif" },
+        400,
+      ],
+      [
+        '"x" is not a valid background color for "/a".',
+        { background: "x" },
+        400,
+      ],
+      ['"/a" (20000x20000) exceeds the limit of 268,402,689 pixels.', {}, 500],
+    ] as [string, Record<string, string>, number][]) {
+      failure = new Error(message);
+      const name = `${Bun.hash(message)}.png`;
+      await writeFile(path.join(client, name), "content");
+      logged.length = 0;
+      for (let request = 0; request < 2; request++) {
+        const response = await respond(`/${name}`, {}, undefined, asked);
+        expect([message, response.status]).toEqual([message, status]);
+      }
+      expect(logged).toHaveLength(1);
+    }
+  });
+
+  test("says that files of a refused type are not image sources", async () => {
+    await writeFile(path.join(client, "app.wasm"), "{}");
+    logged.length = 0;
+    expect(await load("/app.wasm")).toBe("not-found");
+    expect(await load("/app.WASM?v=2")).toBe("not-found");
+    expect(logged).toHaveLength(1);
+    expect(logged[0]).toContain("not image sources");
+    expect(logged[0]).not.toContain("is not a file");
   });
 });

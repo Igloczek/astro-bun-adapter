@@ -324,6 +324,11 @@ function decodePathname(value: string) {
 const NOT_AN_IMAGE =
   /\.(?:[cm]?[jt]s|json|webmanifest|map|html|css|wasm|node)$/i;
 
+/** The type of a still-encoded path that is never an image source. */
+export function refusedType(pathname: string) {
+  return NOT_AN_IMAGE.exec(pathname)?.[0].toLowerCase();
+}
+
 /**
  * Finds an image the static handler would serve for a still-encoded path. The
  * client output can be missing when another host serves it.

@@ -6,8 +6,16 @@ import {
 } from "astro/assets/endpoint/shared";
 import * as config from "virtual:igloczek-astro-bun-adapter:config";
 
+import {
+  explainFailure,
+  IMAGE_NAME,
+  NOT_AN_IMAGE,
+  TOO_SHORT,
+  type Failure,
+  type Source,
+} from "./image-failure.js";
 import { freeSource, holdSourceBytes, readSource } from "./image-queue.js";
-import { findClientImage } from "./serve-static.js";
+import { findClientImage, refusedType } from "./serve-static.js";
 import { removeBase } from "./shared.js";
 
 /** Image services known to be done with a source once `transform` settles. */
@@ -17,17 +25,15 @@ const RELEASING_SERVICES = new Set([
   "@astrojs/image-napi/service",
 ]);
 
-/** Files with such a name are images, so one that can't be read is damaged. */
-const IMAGE_NAME =
-  /\.(?:a?png|avif|bmp|cur|dds|gif|hei[cf]|ico|icns|jfif|jp2|jpe?g|jxl|ktx2?|p[bgnp]m|psd|svgz?|tga|tiff?|webp)$/i;
-/** No image fits its signature and dimensions into fewer bytes. */
-const TOO_SHORT = 8;
+/** What the log has said once: a cause, and a file or type of file. */
+const logged = new Set<string>();
 
-let explained = false;
-/** Files over the size limit that the log has named. */
-const explainedFiles = new Set<string>();
-/** Files that are not images that the log has named. */
-const explainedNotImages = new Set<string>();
+function isFirst(cause: string, subject = "") {
+  const key = JSON.stringify([cause, subject]);
+  if (logged.has(key)) return false;
+  logged.add(key);
+  return true;
+}
 
 interface TooLarge {
   kind: "too-large";
@@ -40,18 +46,58 @@ interface NotAnImage {
   name: string;
 }
 
-/** Decided by what is in the file, which can change, so never stored. */
-function refuseNotAnImage(name: string, logger: APIContext["logger"]) {
-  if (!explainedNotImages.has(name)) {
-    explainedNotImages.add(name);
-    logger.warn(
-      `${JSON.stringify(name)} in the client output was requested as an image, but it isn't one that the image service can read. If it should be an image, check whether the file is damaged. This is logged once per file.`,
+const STATUS_TEXT = {
+  400: "Invalid request",
+  404: "Not Found",
+  500: "Internal Server Error",
+};
+
+/** The file or the site's config can change, so an answer is never stored. */
+function refuse(
+  { status, cause, level }: Failure,
+  name: string,
+  logger: APIContext["logger"],
+) {
+  if (isFirst(cause.split(": ", 1)[0]!, name)) {
+    logger[level](
+      `${JSON.stringify(name)} in the client output ${cause} This is logged once per file.`,
     );
   }
-  return new Response("Not Found", {
-    status: 404,
+  return new Response(STATUS_TEXT[status], {
+    status,
     headers: { "Cache-Control": "no-store" },
   });
+}
+
+/** How the services start a warning about a file that they pass on unchanged. */
+const UNCHANGED_FILE = [
+  "Astro could not optimize image ",
+  "Astro expected an SVG for ",
+];
+
+/**
+ * The rest of such a warning can hold values from the request, so only its
+ * start is remembered.
+ */
+function logOncePerFile(
+  logger: APIContext["logger"],
+  href: string | null,
+  fileName: () => string | undefined,
+): APIContext["logger"] {
+  return {
+    info: (message) => logger.info(message),
+    error: (message) => logger.error(message),
+    warn(message) {
+      const name = fileName();
+      const cause = UNCHANGED_FILE.find((start) =>
+        message.startsWith(`${start}"${href}"`),
+      );
+      if (!name || !cause) return logger.warn(message);
+      if (isFirst(cause, name)) {
+        logger.warn(`${message} This is logged once per file.`);
+      }
+    },
+  };
 }
 
 function releasesSources() {
@@ -117,12 +163,13 @@ async function loadLocalImage(
 export const GET: APIRoute = async ({ request, logger, cache }) => {
   const cleanups: (() => void)[] = [];
   let refusal: Response | undefined;
-  let sourceName = "";
+  let source: Source | undefined;
+  const query = new URL(request.url).searchParams;
   let isImage = false;
   try {
     const response = await handleImageRequest({
       request,
-      logger,
+      logger: logOncePerFile(logger, query.get("href"), () => source?.name),
       async loadLocalImage(src, requestUrl) {
         const result = await loadLocalImage(
           src,
@@ -130,15 +177,21 @@ export const GET: APIRoute = async ({ request, logger, cache }) => {
           request.signal,
           cleanups,
         );
-        if (result.kind === "not-found" && !explained) {
-          explained = true;
+        const type =
+          result.kind === "not-found" &&
+          refusedType(new URL(src, requestUrl.origin).pathname);
+        if (type && isFirst("refused type", type)) {
+          logger.warn(
+            `${JSON.stringify(src.slice(0, 200))} was requested as an image, but ${type} files are not image sources. This is logged once per type of file.`,
+          );
+        }
+        if (result.kind === "not-found" && !type && isFirst("not found")) {
           logger.warn(
             `${JSON.stringify(src.slice(0, 200))} is not a file in the client output, so it can't be optimized. To optimize an image that a route renders on demand, use its absolute URL and allow that path in \`image.remotePatterns\`. This is logged once.`,
           );
         }
         if (result.kind === "too-large") {
-          if (!explainedFiles.has(result.name)) {
-            explainedFiles.add(result.name);
+          if (isFirst("too large", result.name)) {
             logger.warn(
               `${JSON.stringify(result.name)} in the client output is ${result.size} bytes, over the image source limit of ${config.imageSourceSizeLimit}, so it isn't loaded. Make the file smaller, or raise \`imageSourceSizeLimit\` in the adapter options and rebuild. This is logged once per file.`,
             );
@@ -154,26 +207,24 @@ export const GET: APIRoute = async ({ request, logger, cache }) => {
           refusal = new Response(null, { status: 500 });
         }
         if (result.kind === "not-an-image") {
-          refusal = refuseNotAnImage(result.name, logger);
+          refusal = refuse(NOT_AN_IMAGE, result.name, logger);
           return { kind: "failed" };
         }
-        if (result.kind === "loaded") sourceName = result.name;
+        if (result.kind === "loaded") {
+          source = {
+            name: result.name,
+            size: result.buffer.length,
+            isServiceKnown: releasesSources(),
+          };
+        }
         return result;
       },
     });
     isImage = !refusal && response.ok;
     return refusal ?? response;
   } catch (error) {
-    // Any other failure, or an image that is damaged, is not the visitor's
-    // mistake.
-    if (
-      sourceName &&
-      !IMAGE_NAME.test(sourceName) &&
-      error instanceof Error &&
-      error.name === "NoImageMetadata"
-    ) {
-      return refuseNotAnImage(sourceName, logger);
-    }
+    const failure = source && explainFailure(error, source, query);
+    if (source && failure) return refuse(failure, source.name, logger);
     logger.error(`Could not process image request: ${String(error)}`);
     return new Response("Internal Server Error", { status: 500 });
   } finally {

@@ -1101,6 +1101,19 @@ async function assertOnlyImagesAreSources(
     assert.equal(await status("photo", format), 200, "an image needs no name");
     assert.equal(await status("damaged.png", format), 500);
   }
+  // Real images, but nothing the image service can do with them.
+  for (const [name, options] of [
+    ["logo.svg", { f: "webp" }],
+    ["photo", { f: "bogus" }],
+    ["photo", { f: "png", background: "bogus" }],
+  ] as [string, Record<string, string>][]) {
+    const actual = await status(name, options);
+    const asked = `${name} as ${JSON.stringify(options)}`;
+    assert.equal(actual, 400, `${endpoint} answered ${actual} for ${asked}`);
+  }
+  for (const format of [{}, { f: "svg" }] as Record<string, string>[]) {
+    assert.equal(await status("logo.svg", format), 200, "an SVG must load");
+  }
 }
 
 /** The size limit is for images optimized at runtime, not during the build. */
@@ -1976,11 +1989,21 @@ async function testCompiledServer() {
     "the executable must log once that _headers.json is missing",
   );
   assert.match(output, /with `--asset dist\/_headers\.json`/);
-  assert.equal(
-    output.match(/"robots\.txt" in the client output was requested/g)?.length,
-    1,
-    "a file that is not an image must be logged once",
-  );
+  for (const [once, reason] of [
+    [
+      /"robots\.txt" in the client output was requested/g,
+      "a file that is not an image",
+    ],
+    [/"damaged\.png" in the client output is not an image/g, "a damaged image"],
+    [/"logo\.svg" in the client output is an SVG/g, "a refused SVG conversion"],
+    [/"photo" in the client output was requested with a format/g, "a format"],
+  ] as const) {
+    assert.equal(
+      output.match(once)?.length,
+      1,
+      `${reason} must be logged once`,
+    );
+  }
   output = await withCompiledServer(
     ["dist/client", "dist/_headers.json"],
     async (baseUrl) => {
@@ -2631,6 +2654,10 @@ async function testResolvedImageRoute(islandPrefix?: string) {
       endpoint: "/images",
     });
     assert.equal(large.status, 200, "the size limit must turn off");
+    const converted = await fetchImage(runner.baseUrl, "/logo.svg", "webp", {
+      endpoint: "/images",
+    });
+    assert.equal(converted.status, 200, "this build allows SVG conversion");
   } finally {
     await runner.stop();
   }
