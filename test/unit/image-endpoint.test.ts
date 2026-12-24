@@ -875,19 +875,28 @@ describe("a request for a real image that can't succeed", () => {
   });
 
   test.each([
-    ["Astro could not optimize image", "with a service (reason %)."],
-    ["Astro expected an SVG for", "but the source is %."],
-  ])("logs '%s' once for a file, whatever the reason", async (opening, end) => {
-    const name = `${Bun.hash(opening)}.png`;
-    await writeFile(path.join(client, name), "content");
-    logged.length = 0;
-    for (let reason = 0; reason < 3; reason++) {
-      warning = `${opening} "/${name}" ${end.replace("%", String(reason))}`;
-      expect((await respond(`/${name}`)).status).toBe(200);
-    }
-    expect(logged).toHaveLength(1);
-    expect(logged[0]).toContain(name);
-  });
+    [
+      "Astro could not optimize image",
+      (reason: number) => `with a service (reason ${reason}).`,
+    ],
+    [
+      "Astro expected an SVG for",
+      (reason: number) => `but the source is ${reason}.`,
+    ],
+  ])(
+    "logs '%s' once for a file, whatever the reason",
+    async (opening, ending) => {
+      const name = `${Bun.hash(opening)}.png`;
+      await writeFile(path.join(client, name), "content");
+      logged.length = 0;
+      for (let reason = 0; reason < 3; reason++) {
+        warning = `${opening} "/${name}" ${ending(reason)}`;
+        expect((await respond(`/${name}`)).status).toBe(200);
+      }
+      expect(logged).toHaveLength(1);
+      expect(logged[0]).toContain(name);
+    },
+  );
 
   test("passes on any other warning of the service every time", async () => {
     logged.length = 0;
