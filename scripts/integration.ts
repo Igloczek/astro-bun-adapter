@@ -240,7 +240,9 @@ function startSupervisor(
   );
 }
 
-async function readStderr(process: ReturnType<typeof startWorkers>) {
+async function readStderr(process: {
+  stderr: ReturnType<typeof startWorkers>["stderr"];
+}) {
   const stderr = await new Response(
     process.stderr as ReadableStream<Uint8Array>,
   ).text();
@@ -1048,6 +1050,59 @@ export const prerender = true;
   );
 }
 
+const NOT_IMAGES: Record<string, string> = {
+  "manifest.webmanifest": '{"name":"fixture","icons":[]}',
+  "style.css": "body{background:url('data:image/svg+xml,<svg width=\"1\"/>')}",
+  "robots.txt": "User-agent: *",
+  "sitemap.xml": '<?xml version="1.0"?><urlset></urlset>',
+  "guide.pdf": "%PDF-1.7\n1 0 obj\n",
+  "font.woff2": "wOF2\0\x01\0\0 font data",
+  "clip.mp4": "\0\0\0\x14ftypisom\0\0\x02\0isom",
+  "files.zip": "PK\x03\x04\x14\0\0\0\0\0",
+  CNAME: "example.com",
+  "empty.txt": "",
+  "short.txt": "ok",
+};
+
+/** Public files that are not images, a damaged one, and one without a name. */
+async function addNotImages() {
+  const folder = path.join(site, "public");
+  for (const [name, content] of Object.entries(NOT_IMAGES)) {
+    await writeFile(path.join(folder, name), content);
+  }
+  await writeFile(path.join(folder, "damaged.png"), "not a PNG any more");
+  await cp(
+    path.join(fixture, "src/assets/pixel.png"),
+    path.join(folder, "photo"),
+  );
+}
+
+/** Only a real image is an image source, whatever its name is. */
+async function assertOnlyImagesAreSources(
+  baseUrl: string,
+  { endpoint = "/_image", base = "" } = {},
+) {
+  const status = async (name: string, format: Record<string, string>) => {
+    const href = `${base}/${name}`;
+    const query = new URLSearchParams({ href, w: "1", h: "1", ...format });
+    const response = await fetch(`${baseUrl}${base}${endpoint}?${query}`);
+    const body = await response.text();
+    if (!response.ok) {
+      assert.equal(response.headers.get("cdn-cache-control"), null);
+      assert.ok(!body.includes(name), "an error must not name the file");
+    }
+    return response.status;
+  };
+  for (const format of [{}, { f: "png" }] as Record<string, string>[]) {
+    for (const name of Object.keys(NOT_IMAGES)) {
+      const actual = await status(name, format);
+      assert.equal(actual, 404, `${endpoint} answered ${actual} for ${name}`);
+    }
+    assert.equal(await status("photo", format), 200, "an image needs no name");
+    assert.equal(await status("damaged.png", format), 500);
+  }
+}
+
 /** The size limit is for images optimized at runtime, not during the build. */
 async function assertImageSizeLimit(baseUrl: string) {
   const page = await (await fetch(`${baseUrl}/large`)).text();
@@ -1542,10 +1597,14 @@ async function withCompiledServer(
   const server = Bun.spawn([path.join(deployed, "entry")], {
     cwd: deployed,
     env: { ...Bun.env, HOST: "127.0.0.1", PORT: String(port) },
-    stdout: "inherit",
+    stdout: "pipe",
     stderr: "pipe",
   });
-  const stderr = readStderr(server);
+  // Warnings are logged to stdout.
+  const output = Promise.all([
+    readStderr(server),
+    new Response(server.stdout).text(),
+  ]);
   try {
     await waitFor(`http://127.0.0.1:${port}/api/worker`);
     await check(`http://127.0.0.1:${port}`);
@@ -1558,7 +1617,9 @@ async function withCompiledServer(
     // The executable is about 100 MB.
     await rm(deployed, { recursive: true, force: true });
   }
-  return stderr;
+  const [stderr, stdout] = await output;
+  process.stdout.write(stdout);
+  return stderr + stdout;
 }
 
 const MISSING_HEADERS_LOG = /_headers\.json is missing from/g;
@@ -1879,7 +1940,7 @@ async function testCompiledServer() {
     return;
   }
   const pixelHref = await hashedPixelHref(path.join(site, "dist/client"));
-  let stderr = await withCompiledServer(["dist/client"], async (baseUrl) => {
+  let output = await withCompiledServer(["dist/client"], async (baseUrl) => {
     let response = await fetch(`${baseUrl}/range.txt`);
     assert.equal(response.status, 200, "a public file must be served");
     assert.match(await response.text(), /^0123456789/);
@@ -1894,6 +1955,7 @@ async function testCompiledServer() {
     await assertImageLoads(baseUrl, pixelHref);
     await assertImageLoads(baseUrl, "/my pixel.png");
     await assertCodeIsNotAnImage(baseUrl);
+    await assertOnlyImagesAreSources(baseUrl);
 
     await assertEncodedStaticNames(Number(new URL(baseUrl).port));
     await assertPagesAreNotImageSources(baseUrl);
@@ -1909,12 +1971,17 @@ async function testCompiledServer() {
   // `staticHeaders` are in a file next to the client output, which the
   // documented command does not embed.
   assert.equal(
-    stderr.match(MISSING_HEADERS_LOG)?.length,
+    output.match(MISSING_HEADERS_LOG)?.length,
     1,
     "the executable must log once that _headers.json is missing",
   );
-  assert.match(stderr, /with `--asset dist\/_headers\.json`/);
-  stderr = await withCompiledServer(
+  assert.match(output, /with `--asset dist\/_headers\.json`/);
+  assert.equal(
+    output.match(/"robots\.txt" in the client output was requested/g)?.length,
+    1,
+    "a file that is not an image must be logged once",
+  );
+  output = await withCompiledServer(
     ["dist/client", "dist/_headers.json"],
     async (baseUrl) => {
       const response = await fetch(`${baseUrl}/static`);
@@ -1923,7 +1990,7 @@ async function testCompiledServer() {
       assert.ok(response.headers.get("content-security-policy"));
     },
   );
-  assert.doesNotMatch(stderr, MISSING_HEADERS_LOG);
+  assert.doesNotMatch(output, MISSING_HEADERS_LOG);
 }
 
 async function testStandalone() {
@@ -1973,6 +2040,7 @@ async function testStandalone() {
     await assertImageCaseVariantContained(runner.baseUrl, relocated);
     await assertImageDataUriRefused(runner.baseUrl);
     await assertImageSizeLimit(runner.baseUrl);
+    await assertOnlyImagesAreSources(runner.baseUrl);
     await assertLargeSvgArrives(runner.baseUrl, path.join(relocated, "client"));
     await assertActionNameNotDoubleDecoded(runner.baseUrl);
     await assertServerIsland(runner.baseUrl);
@@ -2518,6 +2586,10 @@ async function testBasePathImages(base: string, serverDir: string) {
       assert.equal(refused.headers.get("x-astro-cache"), null);
       assert.equal(refused.headers.get("cdn-cache-control"), null);
     }
+    await assertOnlyImagesAreSources(runner.baseUrl, {
+      endpoint: "/images",
+      base,
+    });
     await assertImageIgnoresHost(
       runner.baseUrl,
       new URLSearchParams(imageUrl.split("?")[1]).get("href")!,
@@ -2592,6 +2664,7 @@ async function testImageNapiAndCollectionStorage() {
     const runner = await startRunner(mode, entry, elsewhere);
     try {
       await assertImageLoads(runner.baseUrl, pixelHref);
+      await assertOnlyImagesAreSources(runner.baseUrl);
 
       let response = await fetch(`${runner.baseUrl}/notes/hello`);
       assert.equal(response.status, 200, `${mode} /notes/hello`);
@@ -2851,6 +2924,7 @@ async function testMiddleware() {
     const pixelHref = await hashedPixelHref(path.join(site, "dist/client"));
     await assertImageLoads(runner.baseUrl, pixelHref);
     await assertCodeIsNotAnImage(runner.baseUrl);
+    await assertOnlyImagesAreSources(runner.baseUrl);
     await assertImageIgnoresHost(runner.baseUrl, pixelHref);
     await assertPagesAreNotImageSources(runner.baseUrl);
     await assertImageRouteIsNotASource(runner.baseUrl, pixelHref);
@@ -2920,6 +2994,8 @@ try {
   await testClientDirectories();
 
   await addLargeImage();
+
+  await addNotImages();
   await run(["bunx", "astro", "build"], site, { ADAPTER_MODE: "standalone" });
   await assertRecordedFiles(path.join(site, "dist"));
   await addClientFiles();
