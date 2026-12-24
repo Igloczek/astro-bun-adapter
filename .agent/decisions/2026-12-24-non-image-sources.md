@@ -11,4 +11,4 @@
 
 **What counts as "not an image":** the error `NoImageMetadata`. A file under 8 bytes is refused before the service gets it, because no image is that short and a service can fail on it with an error that looks like a crash. Every other failure stays a `500`: a crash, a missing dependency, a disk error.
 
-**Keep in mind:** a damaged file with an image extension still answers `500`. One without such an extension looks like any other file, so it answers `404`, and the log line is how the owner finds it. With a service that accepts every file, only the list and the 8 bytes apply. A custom service that reports an unknown file with an error of its own still causes a `500`.
+**Keep in mind:** a damaged file with an image extension still answers `500`. One without such an extension answers `404` when the service no longer recognises it as an image, and the log line is how the owner finds it. When its start is still recognised, it can also answer `500`. With a service that accepts every file, only the list and the 8 bytes apply. A custom service that reports an unknown file with an error of its own still causes a `500`.

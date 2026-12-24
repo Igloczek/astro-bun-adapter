@@ -6,7 +6,7 @@ All notable changes are documented here. This project follows Semantic Versionin
 
 ### Fixed
 
-- **`/_image` answers `404` instead of `500` for files that are not images**, such as `manifest.webmanifest`, `robots.txt`, a stylesheet, a PDF, a font or a video in the client output. Each request for one also logged an error. Now the log names such a file at most once. Images keep working whatever their file name is, and a damaged file with an image extension, such as `.png`, still answers `500`. A damaged image without an image extension can't be told apart from other files, so it also answers `404`, and the log names it.
+- **`/_image` answers `404` instead of `500` for files that are not images**, such as `manifest.webmanifest`, `robots.txt`, a stylesheet, a PDF, a font or a video in the client output. Each request for one also logged an error. Now the log names such a file at most once. Images keep working whatever their file name is, and a damaged file with an image extension, such as `.png`, still answers `500`. A damaged image without an image extension also answers `404` when it can't be told apart from other files, and the log names it.
 
 ## 1.8.0 - 2026-12-23
 
