@@ -326,7 +326,8 @@ const NOT_AN_IMAGE =
 
 /** The type of a still-encoded path that is never an image source. */
 export function refusedType(pathname: string) {
-  return NOT_AN_IMAGE.exec(pathname)?.[0].toLowerCase();
+  const fsPath = decodePathname(pathname);
+  return fsPath && NOT_AN_IMAGE.exec(fsPath)?.[0].toLowerCase();
 }
 
 /**

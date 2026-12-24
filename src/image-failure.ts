@@ -64,6 +64,7 @@ const REJECTIONS: [RegExp, Option | undefined][] = [
   ],
   // An output format without the settings, or the library, that it needs.
   [/^Expected Object for options but received undefined/, "format"],
+  [/^Expected one of: .+ for compression but received undefined /, "format"],
   [/^JP2 output requires /, "format"],
   [/^The @napi-rs\/image service cannot output /, "format"],
   [/^Unable to parse color from string: /, "background"],
@@ -87,10 +88,11 @@ function rejectedOption(
   // Otherwise the value comes from the site's config.
   if (typeof value !== "string") return undefined;
   if (option === "quality") {
+    // A preset is looked up by name, which also finds what every object has.
+    const isInherited = value in {};
     const isRequested =
       message.includes(` received ${Number.parseInt(value)} `) ||
-      message.endsWith(" of type function") ||
-      message.endsWith(" of type object");
+      (isInherited && / of type (?:function|object)$/.test(message));
     if (!isRequested) return undefined;
   }
   return {

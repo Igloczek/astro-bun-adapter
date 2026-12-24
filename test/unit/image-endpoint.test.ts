@@ -829,6 +829,7 @@ describe("a request for a real image that can't succeed", () => {
     ["format", { f: "bogus" }],
     ["format", { f: "" }],
     ["format", { f: "heif" }],
+    ["format", { f: "heif", q: "80" }],
     ["format", { f: "jp2" }],
     ["width", { f: "webp", w: "-1" }],
     ["width", { f: "webp", w: "9999999999" }],
@@ -928,6 +929,12 @@ describe("a request for a real image that can't succeed", () => {
         ),
         { q: "high" },
       ],
+      [
+        new Error(
+          "Expected integer between 1 and 100 for quality but received [object Object] of type object",
+        ),
+        { q: "bogus" },
+      ],
     ] as [Error, Record<string, string>][]) {
       failure = error;
       logged.length = 0;
@@ -987,5 +994,10 @@ describe("a request for a real image that can't succeed", () => {
     expect(logged).toHaveLength(1);
     expect(logged[0]).toContain("not image sources");
     expect(logged[0]).not.toContain("is not a file");
+
+    await writeFile(path.join(client, "app.map"), "{}");
+    expect(await load("/app%2Emap")).toBe("not-found");
+    expect(logged).toHaveLength(2);
+    expect(logged[1]).toContain(".map files are not image sources");
   });
 });
