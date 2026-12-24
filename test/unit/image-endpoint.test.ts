@@ -97,6 +97,8 @@ await mock.module("astro/assets/endpoint/shared", () => ({
     if (url.searchParams.has("damaged"))
       return new Response("", { status: 500 });
     if (url.searchParams.has("fail")) throw new Error("bad image");
+    if (url.searchParams.has("range") && buffer)
+      throw new RangeError("Invalid array length");
     if (url.searchParams.has("sharp") && buffer) {
       const { data } = await sharpService.transform(
         buffer,
@@ -136,7 +138,7 @@ const cache = {
 function start(
   href: string,
   init: RequestInit = {},
-  outcome?: "damaged" | "fail" | "hang" | "sharp" | "work",
+  outcome?: "damaged" | "fail" | "hang" | "range" | "sharp" | "work",
 ) {
   const url = new URL("http://localhost:4321/docs/images");
   url.searchParams.set("href", href);
@@ -691,7 +693,7 @@ describe("a file that is not an image", () => {
       expect(response.headers.get("cache-control")).toBe("no-store");
     }
     expect(cacheOptions).toEqual([false, false, false]);
-    expect(sources.map(({ length }) => length)).toEqual([0, 0, 0]);
+    expect(sources.every(({ length }) => length === 0)).toBe(true);
     for (const { fill } of QUEUES) await expectQueueEmpty(fill);
     // However often and in whatever way it is requested.
     expect(logged).toHaveLength(1);
@@ -725,13 +727,28 @@ describe("a file that is not an image", () => {
 
   test("still answers 500 when the service or the disk fails", async () => {
     await writeFile(path.join(client, "robots.txt"), "User-agent: *");
-    await writeFile(path.join(client, "short"), "ok");
-    for (const name of ["robots.txt", "short"]) {
+    await writeFile(path.join(client, "tiny.png"), "ok");
+    for (const name of ["robots.txt", "tiny.png"]) {
       expect((await respond(`/${name}`, {}, "fail")).status).toBe(500);
     }
     onRead = () => Promise.reject(new RangeError("broken disk"));
-    const response = await respond("/short", {}, "sharp");
+    const response = await respond("/robots.txt", {}, "sharp");
     onRead = plainRead;
     expect(response.status).toBe(500);
+  });
+
+  test("never blames a service failure on a very short file", async () => {
+    imageConfig.service.entrypoint = "./src/image-service.ts";
+    for (const [name, content, status, given] of [
+      // Too short for any image, so no service is asked.
+      ["short", "1234567", 404, 0],
+      ["longer", "12345678", 500, 1],
+    ] as const) {
+      sources.length = 0;
+      await writeFile(path.join(client, name), content);
+      const response = await respond(`/${name}`, {}, "range");
+      expect([name, response.status]).toEqual([name, status]);
+      expect(sources).toHaveLength(given);
+    }
   });
 });

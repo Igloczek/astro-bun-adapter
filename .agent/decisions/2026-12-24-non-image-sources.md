@@ -9,6 +9,6 @@
 - **Not our own check of the content before the service:** a custom service may read formats that we don't know.
 - **`css` is on the list** because a stylesheet with an inline SVG is recognised as an SVG and was returned as one.
 
-**What counts as "not an image":** the error `NoImageMetadata`, or a `RangeError` for a file under 8 bytes, because looking for a signature can run past the end of such a file. Every other failure stays a `500`: a crash, a missing dependency, a disk error.
+**What counts as "not an image":** the error `NoImageMetadata`. A file under 8 bytes is refused before the service gets it, because no image is that short and a service can fail on it with an error that looks like a crash. Every other failure stays a `500`: a crash, a missing dependency, a disk error.
 
-**Keep in mind:** a damaged file with an image extension still answers `500`. One without such an extension looks like any other file, so it answers `404`, and the log line is how the owner finds it. With a service that accepts every file, only the list applies. A custom service that reports an unknown file with an error of its own still causes a `500`.
+**Keep in mind:** a damaged file with an image extension still answers `500`. One without such an extension looks like any other file, so it answers `404`, and the log line is how the owner finds it. With a service that accepts every file, only the list and the 8 bytes apply. A custom service that reports an unknown file with an error of its own still causes a `500`.

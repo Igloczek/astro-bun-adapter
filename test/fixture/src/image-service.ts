@@ -10,7 +10,7 @@ const service: LocalImageService = {
   ...sharp,
   async transform(source, ...rest) {
     kept.push(source);
-    if (kept.some(({ buffer }) => (buffer as ArrayBuffer).detached)) {
+    if (kept.some(({ length }) => length === 0)) {
       throw new Error("a source this service keeps was freed");
     }
     return sharp.transform(source, ...rest);
