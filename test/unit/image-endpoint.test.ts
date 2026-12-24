@@ -22,6 +22,7 @@ import os from "node:os";
 import path from "node:path";
 
 import type { APIContext } from "astro";
+import sharpService from "astro/assets/services/sharp";
 
 const src = path.resolve(import.meta.dir, "../../src");
 const directory = await mkdtemp(path.join(os.tmpdir(), "astro-bun-image-"));
@@ -96,6 +97,15 @@ await mock.module("astro/assets/endpoint/shared", () => ({
     if (url.searchParams.has("damaged"))
       return new Response("", { status: 500 });
     if (url.searchParams.has("fail")) throw new Error("bad image");
+    if (url.searchParams.has("sharp") && buffer) {
+      const { data } = await sharpService.transform(
+        buffer,
+        { src: href, format: "webp" },
+        { service: { entrypoint: "", config: {} } } as never,
+        logger as never,
+      );
+      return new Response(Buffer.from(data));
+    }
     if (url.searchParams.has("work")) {
       await new Promise<void>((resolve) => {
         finishWork = resolve;
@@ -126,7 +136,7 @@ const cache = {
 function start(
   href: string,
   init: RequestInit = {},
-  outcome?: "damaged" | "fail" | "hang" | "work",
+  outcome?: "damaged" | "fail" | "hang" | "sharp" | "work",
 ) {
   const url = new URL("http://localhost:4321/docs/images");
   url.searchParams.set("href", href);
@@ -634,5 +644,94 @@ describe("the size limit of a source", () => {
     expect(sources).toHaveLength(0);
     expect(logged[0]).toContain("11534336 bytes");
     for (const { fill } of QUEUES) await expectQueueEmpty(fill);
+  });
+});
+
+describe("a file that is not an image", () => {
+  const PIXEL = path.resolve(
+    import.meta.dir,
+    "../fixture/src/assets/pixel.png",
+  );
+  const NOT_IMAGES: [string, string | Buffer][] = [
+    ["robots.txt", "User-agent: *"],
+    ["sitemap.xml", '<?xml version="1.0"?><urlset></urlset>'],
+    ["guide.pdf", "%PDF-1.7\n1 0 obj\n"],
+    ["font.woff2", Buffer.from("wOF2\0\x01\0\0 font data")],
+    ["font.ttf", Buffer.from([0, 1, 0, 0, 0, 15, 0, 128, 0, 3, 0, 112])],
+    ["clip.mp4", Buffer.from("\0\0\0\x14ftypisom\0\0\x02\0isom")],
+    ["clip.webm", Buffer.from("1a45dfa39f42868101", "hex")],
+    ["files.zip", Buffer.from("PK\x03\x04\x14\0\0\0\0\0")],
+    ["CNAME", "example.com"],
+    ["empty.txt", ""],
+    ["short", "ok"],
+    ["five", "12345"],
+  ];
+  beforeEach(() => {
+    imageConfig.service.entrypoint = "astro/assets/services/sharp";
+    sources.length = 0;
+    logged.length = 0;
+    cacheOptions.length = 0;
+  });
+
+  test.each(["manifest.webmanifest", "style.css", "STYLE.CSS"])(
+    "refuses %s without reading it",
+    async (name) => {
+      await writeFile(path.join(client, name), "<svg width='1'></svg>");
+      expect(await load(`/${name}`)).toBe("not-found");
+      expect(sources).toHaveLength(0);
+    },
+  );
+
+  test.each(NOT_IMAGES)("answers 404 for %s", async (name, content) => {
+    await writeFile(path.join(client, name), content);
+    for (const href of [`/${name}`, `/docs/./${name}?v=2`, `/${name}`]) {
+      const response = await respond(href, {}, "sharp");
+      expect(response.status).toBe(404);
+      expect(await response.text()).toBe("Not Found");
+      expect(response.headers.get("cache-control")).toBe("no-store");
+    }
+    expect(cacheOptions).toEqual([false, false, false]);
+    expect(sources.map(({ length }) => length)).toEqual([0, 0, 0]);
+    for (const { fill } of QUEUES) await expectQueueEmpty(fill);
+    // However often and in whatever way it is requested.
+    expect(logged).toHaveLength(1);
+    expect(logged[0]).toStartWith(`${JSON.stringify(name)} in the client`);
+  });
+
+  test("optimizes an image whatever its name", async () => {
+    const image = await Bun.file(PIXEL).bytes();
+    for (const name of ["photo", "photo.txt", "photo.1f2e3d", "photo.png"]) {
+      await writeFile(path.join(client, name), image);
+      expect((await respond(`/${name}`, {}, "sharp")).status).toBe(200);
+    }
+    expect(logged).toHaveLength(0);
+  });
+
+  test("still answers 500 for a damaged image", async () => {
+    const image = Buffer.from(await Bun.file(PIXEL).bytes());
+    const signature = image.subarray(0, 8);
+    for (const [name, content] of [
+      ["damaged.png", Buffer.concat([Buffer.alloc(8, 9), image.subarray(8)])],
+      ["damaged.JPG", Buffer.from("not a photo")],
+      ["empty.webp", Buffer.alloc(0)],
+      // Without an image extension, but with the start of an image.
+      ["cut", Buffer.concat([signature, Buffer.alloc(16)])],
+    ] as const) {
+      await writeFile(path.join(client, name), content);
+      const response = await respond(`/${name}`, {}, "sharp");
+      expect([name, response.status]).toEqual([name, 500]);
+    }
+  });
+
+  test("still answers 500 when the service or the disk fails", async () => {
+    await writeFile(path.join(client, "robots.txt"), "User-agent: *");
+    await writeFile(path.join(client, "short"), "ok");
+    for (const name of ["robots.txt", "short"]) {
+      expect((await respond(`/${name}`, {}, "fail")).status).toBe(500);
+    }
+    onRead = () => Promise.reject(new RangeError("broken disk"));
+    const response = await respond("/short", {}, "sharp");
+    onRead = plainRead;
+    expect(response.status).toBe(500);
   });
 });

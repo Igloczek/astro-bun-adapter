@@ -17,14 +17,39 @@ const RELEASING_SERVICES = new Set([
   "@astrojs/image-napi/service",
 ]);
 
+/** Files with such a name are images, so one that can't be read is damaged. */
+const IMAGE_NAME =
+  /\.(?:a?png|avif|bmp|cur|dds|gif|hei[cf]|ico|icns|jfif|jp2|jpe?g|jxl|ktx2?|p[bgnp]m|psd|svgz?|tga|tiff?|webp)$/i;
+/** Fewer bytes than the signature of an image format and its dimensions. */
+const TOO_SHORT = 8;
+
 let explained = false;
 /** Files over the size limit that the log has named. */
 const explainedFiles = new Set<string>();
+/** Files that are not images that the log has named. */
+const explainedNotImages = new Set<string>();
 
-interface TooLarge {
-  kind: "too-large";
+interface Source {
   name: string;
   size: number;
+}
+
+interface TooLarge extends Source {
+  kind: "too-large";
+}
+
+/**
+ * Whether the image service failed because the file is not an image. Any other
+ * failure, such as a crash or an image with damaged content, is not the
+ * visitor's mistake.
+ */
+function isNotAnImage(error: unknown, { name, size }: Source) {
+  if (!(error instanceof Error) || IMAGE_NAME.test(name)) return false;
+  // Looking for a signature can run past the end of a very short file.
+  return (
+    error.name === "NoImageMetadata" ||
+    (error instanceof RangeError && size < TOO_SHORT)
+  );
 }
 
 function releasesSources() {
@@ -41,7 +66,11 @@ async function loadLocalImage(
   requestUrl: URL,
   signal: AbortSignal,
   cleanups: (() => void)[],
-): Promise<LocalImageLoadResult | TooLarge> {
+): Promise<
+  | Exclude<LocalImageLoadResult, { kind: "loaded" }>
+  | { kind: "loaded"; buffer: Buffer; name: string }
+  | TooLarge
+> {
   if (!URL.canParse(src, requestUrl.origin)) return { kind: "invalid-path" };
   const source = new URL(src, requestUrl.origin);
   if (source.origin !== requestUrl.origin) return { kind: "invalid-path" };
@@ -76,12 +105,13 @@ async function loadLocalImage(
     // This service may never answer, which must not block other images.
     signal.addEventListener("abort", release, { once: true });
   }
-  return { kind: "loaded", buffer: loaded };
+  return { kind: "loaded", buffer: loaded, name: file.name };
 }
 
 export const GET: APIRoute = async ({ request, logger, cache }) => {
   const cleanups: (() => void)[] = [];
   let refusal: Response | undefined;
+  let source: Source | undefined;
   let isImage = false;
   try {
     const response = await handleImageRequest({
@@ -117,12 +147,27 @@ export const GET: APIRoute = async ({ request, logger, cache }) => {
         if (result.kind === "failed") {
           refusal = new Response(null, { status: 500 });
         }
+        if (result.kind === "loaded") {
+          source = { name: result.name, size: result.buffer.length };
+        }
         return result;
       },
     });
     isImage = !refusal && response.ok;
     return refusal ?? response;
   } catch (error) {
+    if (source && isNotAnImage(error, source)) {
+      if (!explainedNotImages.has(source.name)) {
+        explainedNotImages.add(source.name);
+        logger.warn(
+          `${JSON.stringify(source.name)} in the client output was requested as an image, but it isn't one that the image service can read. If it should be an image, check whether the file is damaged. This is logged once per file.`,
+        );
+      }
+      return new Response("Not Found", {
+        status: 404,
+        headers: { "Cache-Control": "no-store" },
+      });
+    }
     logger.error(`Could not process image request: ${String(error)}`);
     return new Response("Internal Server Error", { status: 500 });
   } finally {

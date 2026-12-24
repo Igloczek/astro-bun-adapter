@@ -321,7 +321,8 @@ function decodePathname(value: string) {
 }
 
 // Code and data, also what a server build writes: never an image source.
-const NOT_AN_IMAGE = /\.(?:[cm]?[jt]s|json|map|html|wasm|node)$/i;
+const NOT_AN_IMAGE =
+  /\.(?:[cm]?[jt]s|json|webmanifest|map|html|css|wasm|node)$/i;
 
 /**
  * Finds an image the static handler would serve for a still-encoded path. The
