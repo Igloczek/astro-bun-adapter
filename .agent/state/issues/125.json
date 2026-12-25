@@ -76,7 +76,12 @@
       "at": "2026-12-25T10:24:17Z",
       "by": "workflow:f88dd62788e018c4229b4a7f1ee6d1a4",
       "kind": "own-done-refused",
-      "detail": "REFUSED: reviewer: Condition 6: sapeya-dev offered in the thread to write the change (https://github.com/Igloczek/astro-bun-adapter/issues/125#issuecomment-7979928075), and the thread shows no reply. The supplied material does not name the author of PR #126, so it does not show that merging it answered the offer. My attempt to look this up on GitHub was not permitted.; reviewer: This is the only blocker found: the README change in commit 86537944cc493c3d6a1ee32ee637ff91c3d6224a states both required limits, the issue carries an agent marker, and no person reported having the problem. A reply to"
+      "detail": "REFUSED: reviewer: Condition 6: sapeya-dev offered in the thread to write the change (https://github.com/Igloczek/astro-bun-adapter/issues/125#issuecomment-7979928075), and the thread shows no reply. The supplied material does not name the author of PR #126, so it does not show that merging it answered the offer. My attempt to look this up on GitHub was not permitted.; reviewer: This is the only blocker found: the README change in commit 86537944cc493c3d6a1ee32ee637ff91c3d6224a states both required limits, the issue carries an agent marker, and no person reported having the problem. A reply to",
+      "resolved": {
+        "at": "2026-12-25T10:46:57Z",
+        "by": "Chief of staff (daily sweep)",
+        "evidence": "The evidence now shows sapeya-dev wrote the merged #126, and own-done passed: https://github.com/Igloczek/astro-bun-adapter/issues/125#issuecomment-8063801479"
+      }
     }
   ],
   "comments": [
@@ -185,6 +190,11 @@
       "at": "2026-12-25T10:43:22Z",
       "by": "workflow:5423d417b88c8d67f1b1fc4c17ca3d50",
       "action": "closed at"
+    },
+    {
+      "at": "2026-12-25T10:46:57Z",
+      "by": "Chief of staff (daily sweep)",
+      "action": "resolve flag own-done-refused"
     }
   ],
   "own": {
