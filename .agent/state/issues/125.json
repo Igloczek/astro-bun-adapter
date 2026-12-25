@@ -63,6 +63,12 @@
       "evidence": "#126 merged as 86537944, which changes only README.md. Both limits are in the README on main, at v1.6.2 and in the npm package 1.6.2. src/unhandled-rejections.ts has not changed since, and probes of the adapter's functions on Bun 1.5.0 agree with the text: after the drain, an unhandled rejection ended the process with another server's request in flight, and prependOnceListener added the adapter's own log while process.on did not. The extra log was not reproduced with plain once; the README says \"may\". The probes did not run two real Astro builds, and no repository test checks this README text. An agent opened the issue, and its only comment is sapeya-dev's offer to write the change, which was accepted by merging #126.",
       "newEvidence": "On 2026-12-25 the issue was recorded as our own: an agent opened it and no person reported the problem. Its only item was marked decided, with the README section on main as the reference. Closing therefore no longer waits for a reporter's confirmation.",
       "replaces": "The README section \"Unhandled promise rejections\" states both limits since v1.6.2, through sapeya-dev's pull request #126. No further change is planned. The issue stays open as a released change that its reporter has not confirmed."
+    },
+    {
+      "at": "2026-12-25T10:42:41Z",
+      "by": "workflow:5423d417b88c8d67f1b1fc4c17ca3d50",
+      "text": "The README section \"Unhandled promise rejections\" states both limits, through sapeya-dev's pull request #126. This is our own issue and its work is done, so it can be closed without a reporter's confirmation. No further change is planned.",
+      "evidence": "#126, by sapeya-dev, merged as 86537944 and changes only README.md. Both limits are in the README on main, at v1.6.2 and in the npm packages 1.6.2 and 1.8.2. src/unhandled-rejections.ts has not changed since the merge. Probes of the adapter's functions on Bun 1.5.0 agree with the text: after the drain, an unhandled rejection ended the process with another server's request in flight, and prependOnceListener could add the adapter's own log while process.on did not. The extra log was not reproduced with plain once; the README says \"may\". The probes did not run two real Astro builds, and no repository test checks this README text. An agent opened the issue, and its only comment is sapeya-dev's offer to write the change (https://github.com/Igloczek/astro-bun-adapter/issues/125#issuecomment-7979928075). Merging #126 accepted it, and sapeya-dev was thanked there: https://github.com/Igloczek/astro-bun-adapter/pull/126#issuecomment-7987558245"
     }
   ],
   "flags": [
@@ -145,6 +151,11 @@
       "at": "2026-12-25T10:40:34Z",
       "by": "workflow:5423d417b88c8d67f1b1fc4c17ca3d50",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-25T10:42:41Z",
+      "by": "workflow:5423d417b88c8d67f1b1fc4c17ca3d50",
+      "action": "position"
     }
   ],
   "own": {
