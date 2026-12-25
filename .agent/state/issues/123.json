@@ -59,8 +59,21 @@
       "detail": "REFUSED: 1464e5a602a8 changes what users get: pass --release with the stable release that has it"
     }
   ],
-  "comments": [],
-  "closed": null,
+  "comments": [
+    {
+      "kind": "own-done",
+      "url": "https://github.com/Igloczek/astro-bun-adapter/issues/123#issuecomment-8063832051",
+      "release": "v1.7.0",
+      "at": "2026-12-25T10:44:47Z"
+    }
+  ],
+  "closed": {
+    "at": "2026-12-25T10:44:47Z",
+    "reason": "completed",
+    "own": true,
+    "comment": "https://github.com/Igloczek/astro-bun-adapter/issues/123#issuecomment-8063832051",
+    "release": "v1.7.0"
+  },
   "history": [
     {
       "at": "2026-12-23T08:31:59Z",
@@ -111,6 +124,11 @@
       "at": "2026-12-25T10:44:45Z",
       "by": "workflow:53a725801f593089c2c26d76908b0d17",
       "action": "about to post own-done"
+    },
+    {
+      "at": "2026-12-25T10:44:49Z",
+      "by": "workflow:53a725801f593089c2c26d76908b0d17",
+      "action": "own-done"
     }
   ],
   "own": {
