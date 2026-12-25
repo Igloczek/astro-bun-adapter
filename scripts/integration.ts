@@ -1601,6 +1601,7 @@ async function withCompiledServer(
   check: (baseUrl: string) => Promise<void>,
   entry = "dist/server/entry.mjs",
 ) {
+  const name = path.parse(entry).name;
   await run(
     [
       "bun",
@@ -1613,10 +1614,10 @@ async function withCompiledServer(
   const deployed = path.join(temporary, "compiled");
   const hidden = path.join(temporary, "hidden-site");
   await mkdir(deployed);
-  await rename(path.join(site, "entry"), path.join(deployed, "entry"));
+  await rename(path.join(site, name), path.join(deployed, name));
   await rename(site, hidden);
   const port = await reservePort();
-  const server = Bun.spawn([path.join(deployed, "entry")], {
+  const server = Bun.spawn([path.join(deployed, name)], {
     cwd: deployed,
     env: { ...Bun.env, HOST: "127.0.0.1", PORT: String(port) },
     stdout: "pipe",
@@ -1951,6 +1952,100 @@ async function assertCodeIsNotAnImage(baseUrl: string) {
         `${source} as ${format} must be refused, got ${response.status}`,
       );
     }
+  }
+}
+
+/** The README's supervisor and workers in one executable. */
+async function testCompiledSupervisor() {
+  if (!canCompile) return;
+  await writeFile(
+    path.join(site, "single.ts"),
+    `import { supervise } from "@igloczek/astro-bun-adapter/supervisor";
+
+if (process.argv[2] === "worker") {
+  await import("./dist/server/entry.mjs");
+} else {
+  await supervise({ command: [process.execPath, "worker"], workers: 2 });
+}
+`,
+  );
+  const pixelHref = await hashedPixelHref(path.join(site, "dist/client"));
+  const output = await withCompiledServer(
+    ["dist/client"],
+    async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/range.txt`);
+      assert.equal(response.status, 200, "a public file must be served");
+      await response.arrayBuffer();
+      await assertImageLoads(baseUrl, pixelHref);
+
+      const workerPid = async () => {
+        const worker = await fetch(`${baseUrl}/api/worker`, {
+          keepalive: false,
+        });
+        return ((await worker.json()) as { pid: number }).pid;
+      };
+      const crashed = await workerPid();
+      process.kill(crashed, "SIGKILL");
+      // Bun only balances reusePort connections on Linux, so only it runs two.
+      const expected = process.platform === "linux" ? 2 : 1;
+      const pids = new Set<number>();
+      for (let attempt = 0; attempt < 200 && pids.size < expected; attempt++) {
+        await Bun.sleep(50);
+        // Nothing listens until the only worker is replaced.
+        const pid = await workerPid().catch(() => crashed);
+        if (pid !== crashed) pids.add(pid);
+      }
+      assert.equal(pids.size, expected, "the crashed worker must be replaced");
+    },
+    "single.ts",
+  );
+  assert.equal(output.match(/exited with SIGKILL; restarting/g)?.length, 1);
+}
+
+/** Executables that Bun lays out without a server directory. */
+async function testUnsupportedExecutables() {
+  const entry = "./dist/server/entry.mjs";
+  const asset = ["--asset", "dist/client"];
+  const commands = [
+    ["build", "--compile", entry, ...asset],
+    ...(canCompile
+      ? [
+          ["compile", "--no-aot", entry, ...asset],
+          ["compile", entry],
+        ]
+      : []),
+  ];
+  const deployed = path.join(temporary, "unsupported");
+  await mkdir(deployed);
+  try {
+    await Promise.all(
+      commands.map(async (command, index) => {
+        const executable = path.join(deployed, `server-${index}`);
+        await run(["bun", ...command, "--outfile", executable], site);
+        const server = Bun.spawn([executable], {
+          cwd: deployed,
+          env: { ...Bun.env, HOST: "127.0.0.1", PORT: "0" },
+          stdout: "ignore",
+          stderr: "pipe",
+        });
+        const stderr = readStderr(server);
+        const label = `bun ${command.join(" ")}`;
+        try {
+          assert.equal(await waitForExitCode(server), 1, label);
+        } finally {
+          server.kill("SIGKILL");
+          await server.exited;
+        }
+        assert.match(
+          await stderr,
+          /In an executable.*`bun compile \.\/dist\/server\/entry\.mjs --asset dist\/client`/,
+          label,
+        );
+      }),
+    );
+  } finally {
+    // Each executable is 100 to 160 MB.
+    await rm(deployed, { recursive: true, force: true });
   }
 }
 
@@ -3036,6 +3131,8 @@ try {
   await assertRecordedFiles(path.join(site, "dist"));
   await addClientFiles();
   await testCompiledServer();
+  await testCompiledSupervisor();
+  await testUnsupportedExecutables();
   await testMissingHeadersWarning();
   await testStandalone();
   await testPortableOutput();

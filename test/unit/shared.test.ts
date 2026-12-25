@@ -103,6 +103,22 @@ describe("client directory", () => {
       ),
     ).toThrow('Could not find the server directory "server"');
   });
+
+  test("says how to compile when an executable has no server directory", () => {
+    for (const entry of [
+      "file:///$bunfs/root/app",
+      "file:///B:/~BUN/root/app.exe",
+    ]) {
+      expect(() =>
+        resolveClientDir(
+          { client: "../client", server: "server" } as Options,
+          entry,
+        ),
+      ).toThrow(
+        /Could not find the server directory "server".*Bun 1\.5 or newer.*`bun compile \.\/dist\/server\/entry\.mjs --asset dist\/client`.*without `--no-aot`/,
+      );
+    }
+  });
 });
 
 describe("missing static headers warning", () => {

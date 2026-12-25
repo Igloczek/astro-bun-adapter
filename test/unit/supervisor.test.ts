@@ -4,6 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { supervise } from "../../src/supervisor.ts";
+
 const supervisorModule = fileURLToPath(
   new URL("../../src/supervisor.ts", import.meta.url),
 );
@@ -46,6 +48,26 @@ await supervise({
 });
 `,
   );
+  // Runs itself as its worker, as the README example does in an executable.
+  // DEPTH keeps a missing check from starting processes without end.
+  await Bun.write(
+    path.join(directory, "nested.ts"),
+    `import { supervise } from ${JSON.stringify(supervisorModule)};
+const depth = Number(process.env.DEPTH ?? 0);
+console.log("depth " + depth);
+if (depth === 2) process.exit(0);
+// Exit with a parent that the test failed to stop.
+const parent = process.ppid;
+setInterval(() => process.ppid !== parent && process.exit(1), 200).unref();
+process.env.DEPTH = String(depth + 1);
+const self = [process.execPath, import.meta.path];
+const worker = [process.execPath, ${JSON.stringify(path.join(directory, "worker.ts"))}];
+await supervise({
+  command: process.env.NESTED === "other-command" && depth === 1 ? worker : self,
+  workers: 1,
+});
+`,
+  );
 });
 
 afterAll(async () => {
@@ -57,15 +79,15 @@ afterAll(async () => {
   await rm(directory, { recursive: true, force: true });
 });
 
-function startSupervisor(env: Record<string, string>) {
-  const child = Bun.spawn(
-    [process.execPath, path.join(directory, "supervisor.ts")],
-    {
-      env: { ...process.env, WORKERS: String(workers), ...env },
-      stdout: "pipe",
-      stderr: "pipe",
-    },
-  );
+function startSupervisor(
+  env: Record<string, string>,
+  script = "supervisor.ts",
+) {
+  const child = Bun.spawn([process.execPath, path.join(directory, script)], {
+    env: { ...process.env, WORKERS: String(workers), ...env },
+    stdout: "pipe",
+    stderr: "pipe",
+  });
   running.push(child);
   const lines: string[] = [];
   const reader = child.stdout.getReader();
@@ -103,6 +125,13 @@ function startSupervisor(env: Record<string, string>) {
       };
     },
   };
+}
+
+function restoreEnv(values: Record<string, string | undefined>) {
+  for (const [name, value] of Object.entries(values)) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
 }
 
 // Each test spawns its own supervisor and waits on real restart delays, so
@@ -192,8 +221,51 @@ describe.concurrent("supervise", () => {
     },
   );
 
+  test("refuses to run as its own worker", async () => {
+    const supervisor = startSupervisor({}, "nested.ts");
+    const { exitCode, stderr } = await supervisor.finish();
+    expect(supervisor.lines).not.toContain("depth 2");
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain("supervise() was started by its own 'command'");
+  });
+
+  test("throws before it starts its own command again", () => {
+    const command = ["bun", "./supervisor.ts"];
+    const { ASTRO_BUN_SUPERVISOR_PID, ASTRO_BUN_SUPERVISOR_COMMAND } =
+      process.env;
+    process.env.ASTRO_BUN_SUPERVISOR_PID = String(process.ppid);
+    process.env.ASTRO_BUN_SUPERVISOR_COMMAND = String(
+      Bun.hash(JSON.stringify(command)),
+    );
+    // The check runs before the first await, so other tests never see these.
+    const result = supervise({ command, workers: 1 });
+    restoreEnv({ ASTRO_BUN_SUPERVISOR_PID, ASTRO_BUN_SUPERVISOR_COMMAND });
+    return expect(result).rejects.toThrow("started by its own 'command'");
+  });
+
+  test("lets a worker supervise another command", async () => {
+    const supervisor = startSupervisor(
+      { NESTED: "other-command" },
+      "nested.ts",
+    );
+    await supervisor.waitFor(1, "started 0");
+    supervisor.child.kill("SIGTERM");
+    expect((await supervisor.finish()).exitCode).toBe(0);
+    expect(supervisor.lines).toContain("depth 1");
+  });
+
+  test("ignores variables inherited through another process", async () => {
+    const command = [process.execPath, path.join(directory, "worker.ts")];
+    const supervisor = startSupervisor({
+      ASTRO_BUN_SUPERVISOR_PID: "-1",
+      ASTRO_BUN_SUPERVISOR_COMMAND: String(Bun.hash(JSON.stringify(command))),
+    });
+    await supervisor.waitFor(workers, "started ");
+    supervisor.child.kill("SIGTERM");
+    expect((await supervisor.finish()).exitCode).toBe(0);
+  });
+
   test("rejects invalid options", async () => {
-    const { supervise } = await import("../../src/supervisor.ts");
     expect(supervise({ command: [], workers: 1 })).rejects.toThrow("command");
     expect(supervise({ command: ["bun"], workers: 0 })).rejects.toThrow(
       "workers",

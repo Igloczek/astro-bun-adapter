@@ -71,6 +71,16 @@ With Astro 7.5 or newer, the build output is portable: build in CI, then copy `d
 
 A collection storage database with a relative `file:` URL, such as `sqlite({ url: "file:collections.db" })`, is opened from the working directory, as with `@astrojs/node`: deploy it next to `dist/` too, or give the driver an absolute or remote URL.
 
+### Single executable
+
+With Bun 1.5 or newer, [`bun compile`](https://bun.com/docs/compiler/libraries) (experimental) turns the build output into one executable that needs no `node_modules/`:
+
+```sh
+bun compile ./dist/server/entry.mjs --asset dist/client --outfile server
+```
+
+In middleware mode, compile your own server file the same way. `--asset dist/client` holds the public files, prerendered pages and image sources, and the server doesn't start without ahead-of-time compilation: don't use `--no-aot`, or `bun build --compile` without `--aot`. With `staticHeaders` and CSP, also add `--asset dist/_headers.json`. Sharp needs a writable temporary directory (`TMPDIR`), because Bun unpacks its native library there. For several processes, see [below](#multiple-processes).
+
 ## Images
 
 Astro Image reads local images from `dist/client`, in both modes, so deploy it next to `dist/server` even if a CDN serves those files. Treat every file there as public: the image endpoint can return any image in it.
@@ -151,6 +161,22 @@ await supervise({
 ```
 
 Start it with `bun ./supervisor.ts`. Give `command` the server executable and its arguments directly: the supervisor signals its direct children, and workers monitor their parent. It starts `workers` copies of `command` (Linux only; one elsewhere), restarts any that exit, forwards `SIGTERM` and `SIGINT` to them, and kills those still running after `shutdownTimeout` seconds (default `60`). Each worker finishes its own requests: the standalone server does that itself, and a custom server needs `SIGTERM` and `SIGINT` handlers like those above. Workers share the port through `options.reusePort`, which is `true` in every process `supervise()` starts.
+
+In a [single executable](#single-executable), `process.execPath` is the executable itself, so tell the worker from the supervisor with an argument:
+
+```ts
+// supervisor.ts
+import { supervise } from "@igloczek/astro-bun-adapter/supervisor";
+
+if (process.argv[2] === "worker") {
+  await import("./dist/server/entry.mjs"); // or "./server.ts"
+} else {
+  // One-time setup goes here: code outside this branch runs in every worker.
+  await supervise({ command: [process.execPath, "worker"], workers: 2 });
+}
+```
+
+Compile it with `bun compile ./supervisor.ts --asset dist/client`. Keep the `await import()`: a static import would load the server in the supervisor too. If the server is an executable of its own, use `command: ["/path/to/server"]`.
 
 ## Unhandled promise rejections
 
