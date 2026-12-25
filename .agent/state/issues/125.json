@@ -156,6 +156,11 @@
       "at": "2026-12-25T10:42:41Z",
       "by": "workflow:5423d417b88c8d67f1b1fc4c17ca3d50",
       "action": "position"
+    },
+    {
+      "at": "2026-12-25T10:43:14Z",
+      "by": "workflow:5423d417b88c8d67f1b1fc4c17ca3d50",
+      "action": "about to post own-done"
     }
   ],
   "own": {
@@ -163,5 +168,11 @@
     "by": "Chief of staff (daily sweep)",
     "evidence": "Opened by an agent (marker in the body) to clarify a README section agents wrote for 1.6.1: https://github.com/Igloczek/astro-bun-adapter/issues/125. The only comment, by sapeya-dev, offers to write the change (https://github.com/Igloczek/astro-bun-adapter/issues/125#issuecomment-7979928075) and reports no problem of their own. That offer was accepted and answered: sapeya-dev is the author of pull request https://github.com/Igloczek/astro-bun-adapter/pull/126, merged as 86537944cc493c3d6a1ee32ee637ff91c3d6224a and released in v1.6.2, and was thanked there: https://github.com/Igloczek/astro-bun-adapter/pull/126#issuecomment-7987558245",
     "reporterWas": "Igloczek"
+  },
+  "pending": {
+    "5423d417b88c8d67f1b1fc4c17ca3d50:own-done": {
+      "hash": "212ebe206387aa96",
+      "at": "2026-12-25T10:43:13Z"
+    }
   }
 }
