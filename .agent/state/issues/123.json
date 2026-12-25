@@ -41,6 +41,14 @@
       "by": "workflow:c0eaf9b8caca5af75d4ec9ef4b2a8427",
       "text": "All three test script clean-ups are done on main in pull request #128. Nothing that ships in the package changed, so no release is needed and this issue can close.",
       "evidence": "Commit 1464e5a (pull request #128) is on main and changes only test scripts, a changelog entry and maintenance notes. Checked against its parent commit 61c6cb4: (1) from a checkout path with a space, test/unit/release-version.test.ts had 1 of 5 tests fail before and passes all 5 now; (2) with a preview check forced to fail, astro preview was left running before and nothing is left running now; (3) with the preview start delayed by 7 seconds, waitFor failed before and testPreview passes now. Checks 2 and 3 were one-off runs with a shortened integration script, not permanent tests."
+    },
+    {
+      "at": "2026-12-25T10:44:10Z",
+      "by": "workflow:53a725801f593089c2c26d76908b0d17",
+      "text": "All three test script clean-ups are done in pull request #128. Nothing in the npm package changed because of it. The closing check still asks for a release, because it counts scripts/integration.ts as shipped, so this closes with v1.7.0, the first stable release that has the commit.",
+      "evidence": "Commit 1464e5a (pull request #128) is on main and in v1.7.0, but not in v1.6.2. The published 1.7.0 package contains neither scripts/ nor CHANGELOG.md. Compared with the parent commit 61c6cb4: (1) from a checkout path with a space, test/unit/release-version.test.ts had 1 of 5 tests fail before and passes all 5 at 1464e5a, v1.7.0 and main; (2) with a check forced to fail, testPreview left its server process running before and stops it now; (3) with the server start delayed by 7 seconds, waitFor failed before and passes now. Checks 2 and 3 were one-off runs, not permanent tests: this time the real testPreview and waitFor functions ran against a stand-in server, not astro preview. Pull request #128 also records a forced preview failure in the integration script that left no process behind.",
+      "newEvidence": "The gate refused to close this without a release tag. Its path rule counts any file outside its list of unshipped paths as shipped, and scripts/integration.ts is the only such file in commit 1464e5a. v1.7.0, published on GitHub and npm on 2026-12-23, is the first stable release that contains the commit; v1.6.2 does not. This replaces only the earlier statement that no release is needed; nothing in the npm package changed, as recorded before.",
+      "replaces": "All three test script clean-ups are done on main in pull request #128. Nothing that ships in the package changed, so no release is needed and this issue can close."
     }
   ],
   "flags": [
@@ -93,6 +101,11 @@
       "at": "2026-12-25T10:40:40Z",
       "by": "workflow:53a725801f593089c2c26d76908b0d17",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-25T10:44:10Z",
+      "by": "workflow:53a725801f593089c2c26d76908b0d17",
+      "action": "position"
     }
   ],
   "own": {
