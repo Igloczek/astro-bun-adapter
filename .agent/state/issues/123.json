@@ -6,7 +6,10 @@
   "kind": "issue",
   "reporter": "Igloczek",
   "affectedUsers": [],
-  "owner": null,
+  "owner": {
+    "name": "workflow:c0eaf9b8caca5af75d4ec9ef4b2a8427",
+    "since": "2026-12-25T10:21:30Z"
+  },
   "resolution": "fix",
   "problem": "Three clean-ups in the test scripts; nothing that ships changes: scripts/integration.ts testPreview can leave the preview process running when a check fails; waitFor gives astro preview only 5 seconds to start; test/unit/release-version.test.ts fails when the checkout path contains a space.",
   "acceptance": "testPreview stops the preview process when a check fails; waitFor allows more than 5 seconds for astro preview to start; test/unit/release-version.test.ts passes from a checkout path that contains a space.",
@@ -55,6 +58,11 @@
       "at": "2026-12-25T08:34:46Z",
       "by": "Chief of staff (daily sweep)",
       "action": "item set original"
+    },
+    {
+      "at": "2026-12-25T10:21:30Z",
+      "by": "workflow:c0eaf9b8caca5af75d4ec9ef4b2a8427",
+      "action": "claim"
     }
   ],
   "own": {
