@@ -31,6 +31,8 @@ export interface SuperviseOptions {
 export const WORKER_ENV = "ASTRO_BUN_WORKER";
 /** Environment variable holding the supervisor's process ID. */
 export const SUPERVISOR_ENV = "ASTRO_BUN_SUPERVISOR_PID";
+/** Internal hash of the supervisor's command, so its arguments don't leak. */
+const SUPERVISOR_COMMAND_ENV = "ASTRO_BUN_SUPERVISOR_COMMAND";
 
 const RESTART_DELAY_MS = 500;
 const RESTART_WINDOW_MS = 60_000;
@@ -62,6 +64,18 @@ async function run({
   if (!isShutdownTimeout(shutdownTimeout)) {
     throw new TypeError(
       `[${PACKAGE_NAME}] 'shutdownTimeout' must be a number of seconds from 0 through ${MAX_SHUTDOWN_TIMEOUT}.`,
+    );
+  }
+
+  // The parent check ignores variables inherited through another process, and
+  // the command check lets a worker supervise something else.
+  const commandHash = String(Bun.hash(JSON.stringify(command)));
+  if (
+    Number(process.env[SUPERVISOR_ENV]) === process.ppid &&
+    process.env[SUPERVISOR_COMMAND_ENV] === commandHash
+  ) {
+    throw new Error(
+      `[${PACKAGE_NAME}] supervise() was started by its own 'command', so it would start itself again without end. 'command' must start the server, not the supervisor. In a compiled executable, process.execPath is the executable itself: see "Multiple processes" in the README.`,
     );
   }
 
@@ -120,6 +134,7 @@ async function run({
           ...process.env,
           [WORKER_ENV]: String(index),
           [SUPERVISOR_ENV]: String(process.pid),
+          [SUPERVISOR_COMMAND_ENV]: commandHash,
           [SUPERVISOR_SHUTDOWN_TIMEOUT_ENV]: String(shutdownTimeout),
         },
         stdin: "ignore",

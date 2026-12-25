@@ -1601,6 +1601,7 @@ async function withCompiledServer(
   check: (baseUrl: string) => Promise<void>,
   entry = "dist/server/entry.mjs",
 ) {
+  const name = path.parse(entry).name;
   await run(
     [
       "bun",
@@ -1613,10 +1614,10 @@ async function withCompiledServer(
   const deployed = path.join(temporary, "compiled");
   const hidden = path.join(temporary, "hidden-site");
   await mkdir(deployed);
-  await rename(path.join(site, "entry"), path.join(deployed, "entry"));
+  await rename(path.join(site, name), path.join(deployed, name));
   await rename(site, hidden);
   const port = await reservePort();
-  const server = Bun.spawn([path.join(deployed, "entry")], {
+  const server = Bun.spawn([path.join(deployed, name)], {
     cwd: deployed,
     env: { ...Bun.env, HOST: "127.0.0.1", PORT: String(port) },
     stdout: "pipe",
@@ -1952,6 +1953,50 @@ async function assertCodeIsNotAnImage(baseUrl: string) {
       );
     }
   }
+}
+
+/** The README's supervisor and workers in one executable. */
+async function testCompiledSupervisor() {
+  if (!canCompile) return;
+  await writeFile(
+    path.join(site, "single.ts"),
+    `import { supervise } from "@igloczek/astro-bun-adapter/supervisor";
+
+if (process.argv[2] === "worker") {
+  await import("./dist/server/entry.mjs");
+} else {
+  await supervise({ command: [process.execPath, "worker"], workers: 2 });
+}
+`,
+  );
+  const pixelHref = await hashedPixelHref(path.join(site, "dist/client"));
+  const output = await withCompiledServer(
+    ["dist/client"],
+    async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/range.txt`);
+      assert.equal(response.status, 200, "a public file must be served");
+      await response.arrayBuffer();
+      await assertImageLoads(baseUrl, pixelHref);
+
+      const workerPid = async () => {
+        const worker = await fetch(`${baseUrl}/api/worker`, {
+          headers: { connection: "close" },
+        });
+        return ((await worker.json()) as { pid: number }).pid;
+      };
+      const crashed = await workerPid();
+      process.kill(crashed, "SIGKILL");
+      await Bun.sleep(1500);
+      const pids = new Set<number>();
+      for (let attempt = 0; attempt < 100 && pids.size < 2; attempt += 1) {
+        pids.add(await workerPid());
+      }
+      assert.equal(pids.size, 2, "the crashed worker must be replaced");
+      assert.ok(!pids.has(crashed));
+    },
+    "single.ts",
+  );
+  assert.equal(output.match(/exited with SIGKILL; restarting/g)?.length, 1);
 }
 
 /** Executables that Bun lays out without a server directory. */
@@ -3083,6 +3128,7 @@ try {
   await assertRecordedFiles(path.join(site, "dist"));
   await addClientFiles();
   await testCompiledServer();
+  await testCompiledSupervisor();
   await testUnsupportedExecutables();
   await testMissingHeadersWarning();
   await testStandalone();
