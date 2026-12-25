@@ -79,8 +79,21 @@
       "detail": "REFUSED: reviewer: Condition 6: sapeya-dev offered in the thread to write the change (https://github.com/Igloczek/astro-bun-adapter/issues/125#issuecomment-7979928075), and the thread shows no reply. The supplied material does not name the author of PR #126, so it does not show that merging it answered the offer. My attempt to look this up on GitHub was not permitted.; reviewer: This is the only blocker found: the README change in commit 86537944cc493c3d6a1ee32ee637ff91c3d6224a states both required limits, the issue carries an agent marker, and no person reported having the problem. A reply to"
     }
   ],
-  "comments": [],
-  "closed": null,
+  "comments": [
+    {
+      "kind": "own-done",
+      "url": "https://github.com/Igloczek/astro-bun-adapter/issues/125#issuecomment-8063801479",
+      "release": null,
+      "at": "2026-12-25T10:43:17Z"
+    }
+  ],
+  "closed": {
+    "at": "2026-12-25T10:43:17Z",
+    "reason": "completed",
+    "own": true,
+    "comment": "https://github.com/Igloczek/astro-bun-adapter/issues/125#issuecomment-8063801479",
+    "release": null
+  },
   "history": [
     {
       "at": "2026-12-23T04:53:48Z",
@@ -161,6 +174,11 @@
       "at": "2026-12-25T10:43:14Z",
       "by": "workflow:5423d417b88c8d67f1b1fc4c17ca3d50",
       "action": "about to post own-done"
+    },
+    {
+      "at": "2026-12-25T10:43:19Z",
+      "by": "workflow:5423d417b88c8d67f1b1fc4c17ca3d50",
+      "action": "own-done"
     }
   ],
   "own": {
