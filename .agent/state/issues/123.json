@@ -32,6 +32,17 @@
       "at": "2026-12-23T10:31:05Z",
       "by": "Build #123",
       "action": "item commit original"
+    },
+    {
+      "at": "2026-12-25T08:34:43Z",
+      "by": "Chief of staff (daily sweep)",
+      "action": "our own issue (Opened by an agent (marker in the body) for clean-ups agents noticed while running this repository's own test scripts: https://github.com/Igloczek/astro-bun-adapter/issues/123. The thread has no comments, and no person reported the problem.)"
     }
-  ]
+  ],
+  "own": {
+    "at": "2026-12-25T08:34:43Z",
+    "by": "Chief of staff (daily sweep)",
+    "evidence": "Opened by an agent (marker in the body) for clean-ups agents noticed while running this repository's own test scripts: https://github.com/Igloczek/astro-bun-adapter/issues/123. The thread has no comments, and no person reported the problem.",
+    "reporterWas": "Igloczek"
+  }
 }
