@@ -42,7 +42,14 @@
       "evidence": "Commit 1464e5a (pull request #128) is on main and changes only test scripts, a changelog entry and maintenance notes. Checked against its parent commit 61c6cb4: (1) from a checkout path with a space, test/unit/release-version.test.ts had 1 of 5 tests fail before and passes all 5 now; (2) with a preview check forced to fail, astro preview was left running before and nothing is left running now; (3) with the preview start delayed by 7 seconds, waitFor failed before and testPreview passes now. Checks 2 and 3 were one-off runs with a shortened integration script, not permanent tests."
     }
   ],
-  "flags": [],
+  "flags": [
+    {
+      "at": "2026-12-25T10:37:21Z",
+      "by": "workflow:c0eaf9b8caca5af75d4ec9ef4b2a8427",
+      "kind": "own-done-refused",
+      "detail": "REFUSED: 1464e5a602a8 changes what users get: pass --release with the stable release that has it"
+    }
+  ],
   "comments": [],
   "closed": null,
   "history": [
@@ -75,6 +82,11 @@
       "at": "2026-12-25T10:36:51Z",
       "by": "workflow:c0eaf9b8caca5af75d4ec9ef4b2a8427",
       "action": "position"
+    },
+    {
+      "at": "2026-12-25T10:37:21Z",
+      "by": "workflow:c0eaf9b8caca5af75d4ec9ef4b2a8427",
+      "action": "flag own-done-refused"
     }
   ],
   "own": {
