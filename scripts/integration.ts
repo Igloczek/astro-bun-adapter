@@ -1980,19 +1980,22 @@ if (process.argv[2] === "worker") {
 
       const workerPid = async () => {
         const worker = await fetch(`${baseUrl}/api/worker`, {
-          headers: { connection: "close" },
+          keepalive: false,
         });
         return ((await worker.json()) as { pid: number }).pid;
       };
       const crashed = await workerPid();
       process.kill(crashed, "SIGKILL");
-      await Bun.sleep(1500);
+      // Bun only balances reusePort connections on Linux, so only it runs two.
+      const expected = process.platform === "linux" ? 2 : 1;
       const pids = new Set<number>();
-      for (let attempt = 0; attempt < 100 && pids.size < 2; attempt += 1) {
-        pids.add(await workerPid());
+      for (let attempt = 0; attempt < 200 && pids.size < expected; attempt++) {
+        await Bun.sleep(50);
+        // Nothing listens until the only worker is replaced.
+        const pid = await workerPid().catch(() => crashed);
+        if (pid !== crashed) pids.add(pid);
       }
-      assert.equal(pids.size, 2, "the crashed worker must be replaced");
-      assert.ok(!pids.has(crashed));
+      assert.equal(pids.size, expected, "the crashed worker must be replaced");
     },
     "single.ts",
   );

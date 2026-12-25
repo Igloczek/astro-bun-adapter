@@ -2,6 +2,15 @@
 
 All notable changes are documented here. This project follows Semantic Versioning.
 
+## 1.8.3 - 2026-12-25
+
+### Fixed
+
+- **`supervise()` no longer starts itself without end when its `command` runs the supervisor again.** This happened when a `supervisor.ts` like the README example was compiled into an executable, where `process.execPath` is the executable itself, or when `command` named the supervisor script. Each supervisor started more supervisors. Now it stops with exit code `1` and an error that says what to change. A worker can still supervise a different command.
+- **An executable that can't start says how to build it.** Without ahead-of-time compilation, or without `--asset dist/client`, the server stops at startup because it can't find its directory. The error gave advice that doesn't apply to executables. Now it names the working command, `bun compile ./dist/server/entry.mjs --asset dist/client`, which needs Bun 1.5 or newer.
+
+The README now explains how to build a [single executable](README.md#single-executable) and how to run several processes from one.
+
 ## 1.8.2 - 2026-12-24
 
 ### Fixed

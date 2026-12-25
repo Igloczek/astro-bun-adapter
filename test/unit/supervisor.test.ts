@@ -4,6 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { supervise } from "../../src/supervisor.ts";
+
 const supervisorModule = fileURLToPath(
   new URL("../../src/supervisor.ts", import.meta.url),
 );
@@ -54,6 +56,9 @@ await supervise({
 const depth = Number(process.env.DEPTH ?? 0);
 console.log("depth " + depth);
 if (depth === 2) process.exit(0);
+// Exit with a parent that the test failed to stop.
+const parent = process.ppid;
+setInterval(() => process.ppid !== parent && process.exit(1), 200).unref();
 process.env.DEPTH = String(depth + 1);
 const self = [process.execPath, import.meta.path];
 const worker = [process.execPath, ${JSON.stringify(path.join(directory, "worker.ts"))}];
@@ -120,6 +125,13 @@ function startSupervisor(
       };
     },
   };
+}
+
+function restoreEnv(values: Record<string, string | undefined>) {
+  for (const [name, value] of Object.entries(values)) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
 }
 
 // Each test spawns its own supervisor and waits on real restart delays, so
@@ -217,6 +229,20 @@ describe.concurrent("supervise", () => {
     expect(stderr).toContain("supervise() was started by its own 'command'");
   });
 
+  test("throws before it starts its own command again", () => {
+    const command = ["bun", "./supervisor.ts"];
+    const { ASTRO_BUN_SUPERVISOR_PID, ASTRO_BUN_SUPERVISOR_COMMAND } =
+      process.env;
+    process.env.ASTRO_BUN_SUPERVISOR_PID = String(process.ppid);
+    process.env.ASTRO_BUN_SUPERVISOR_COMMAND = String(
+      Bun.hash(JSON.stringify(command)),
+    );
+    // The check runs before the first await, so other tests never see these.
+    const result = supervise({ command, workers: 1 });
+    restoreEnv({ ASTRO_BUN_SUPERVISOR_PID, ASTRO_BUN_SUPERVISOR_COMMAND });
+    return expect(result).rejects.toThrow("started by its own 'command'");
+  });
+
   test("lets a worker supervise another command", async () => {
     const supervisor = startSupervisor(
       { NESTED: "other-command" },
@@ -240,7 +266,6 @@ describe.concurrent("supervise", () => {
   });
 
   test("rejects invalid options", async () => {
-    const { supervise } = await import("../../src/supervisor.ts");
     expect(supervise({ command: [], workers: 1 })).rejects.toThrow("command");
     expect(supervise({ command: ["bun"], workers: 0 })).rejects.toThrow(
       "workers",
