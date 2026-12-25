@@ -7,8 +7,9 @@
   "reporter": "Igloczek",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:c0eaf9b8caca5af75d4ec9ef4b2a8427",
-    "since": "2026-12-25T10:21:30Z"
+    "name": "workflow:53a725801f593089c2c26d76908b0d17",
+    "since": "2026-12-25T10:40:40Z",
+    "from": "workflow:c0eaf9b8caca5af75d4ec9ef4b2a8427"
   },
   "resolution": "fix",
   "problem": "Three clean-ups in the test scripts; nothing that ships changes: scripts/integration.ts testPreview can leave the preview process running when a check fails; waitFor gives astro preview only 5 seconds to start; test/unit/release-version.test.ts fails when the checkout path contains a space.",
@@ -87,6 +88,11 @@
       "at": "2026-12-25T10:37:21Z",
       "by": "workflow:c0eaf9b8caca5af75d4ec9ef4b2a8427",
       "action": "flag own-done-refused"
+    },
+    {
+      "at": "2026-12-25T10:40:40Z",
+      "by": "workflow:53a725801f593089c2c26d76908b0d17",
+      "action": "claim"
     }
   ],
   "own": {
