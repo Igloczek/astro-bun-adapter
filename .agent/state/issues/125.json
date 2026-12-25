@@ -135,12 +135,17 @@
       "at": "2026-12-25T10:24:17Z",
       "by": "workflow:f88dd62788e018c4229b4a7f1ee6d1a4",
       "action": "flag own-done-refused"
+    },
+    {
+      "at": "2026-12-25T10:39:46Z",
+      "by": "Chief of staff (daily sweep)",
+      "action": "our own issue (Opened by an agent (marker in the body) to clarify a README section agents wrote for 1.6.1: https://github.com/Igloczek/astro-bun-adapter/issues/125. The only comment, by sapeya-dev, offers to write the change (https://github.com/Igloczek/astro-bun-adapter/issues/125#issuecomment-7979928075) and reports no problem of their own. That offer was accepted and answered: sapeya-dev is the author of pull request https://github.com/Igloczek/astro-bun-adapter/pull/126, merged as 86537944cc493c3d6a1ee32ee637ff91c3d6224a and released in v1.6.2, and was thanked there: https://github.com/Igloczek/astro-bun-adapter/pull/126#issuecomment-7987558245)"
     }
   ],
   "own": {
-    "at": "2026-12-25T08:34:50Z",
+    "at": "2026-12-25T10:39:46Z",
     "by": "Chief of staff (daily sweep)",
-    "evidence": "Opened by an agent (marker in the body) to clarify a README section agents wrote for 1.6.1: https://github.com/Igloczek/astro-bun-adapter/issues/125. The only comment, by sapeya-dev, offers to write the change (https://github.com/Igloczek/astro-bun-adapter/issues/125#issuecomment-7979928075); it reports no problem of their own.",
+    "evidence": "Opened by an agent (marker in the body) to clarify a README section agents wrote for 1.6.1: https://github.com/Igloczek/astro-bun-adapter/issues/125. The only comment, by sapeya-dev, offers to write the change (https://github.com/Igloczek/astro-bun-adapter/issues/125#issuecomment-7979928075) and reports no problem of their own. That offer was accepted and answered: sapeya-dev is the author of pull request https://github.com/Igloczek/astro-bun-adapter/pull/126, merged as 86537944cc493c3d6a1ee32ee637ff91c3d6224a and released in v1.6.2, and was thanked there: https://github.com/Igloczek/astro-bun-adapter/pull/126#issuecomment-7987558245",
     "reporterWas": "Igloczek"
   }
 }
