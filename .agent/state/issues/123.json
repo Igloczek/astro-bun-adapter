@@ -14,8 +14,21 @@
     {
       "id": "original",
       "summary": "Three clean-ups in the test scripts; nothing that ships changes: scripts/integration.ts testPreview can leave the preview process running when a check fails; waitFor gives astro preview only 5 seconds to start; test/unit/release-version.test.ts fails when the checkout path contains a space.",
-      "status": "open",
-      "commit": "1464e5a602a83ed3ddd7853dc5c9119ced6c917b"
+      "status": "test-passing",
+      "commit": "1464e5a602a83ed3ddd7853dc5c9119ced6c917b",
+      "evidence": {
+        "at": "2026-12-25T08:34:46Z",
+        "by": "Chief of staff (daily sweep)",
+        "test": "test/unit/release-version.test.ts, 'the CLI accepts the package.json version and rejects anything else': in a checkout path with a space it fails on the parent of 1464e5a (4 pass, 1 fail) and passes on 1464e5a (5 pass). The two scripts/integration.ts changes are in the same commit; pull request #128 records a preview check forced to fail that left no process behind, and the packed fixture run (testPreview, waitFor) passes on main"
+      },
+      "log": [
+        {
+          "status": "test-passing",
+          "at": "2026-12-25T08:34:46Z",
+          "by": "Chief of staff (daily sweep)",
+          "test": "test/unit/release-version.test.ts, 'the CLI accepts the package.json version and rejects anything else': in a checkout path with a space it fails on the parent of 1464e5a (4 pass, 1 fail) and passes on 1464e5a (5 pass). The two scripts/integration.ts changes are in the same commit; pull request #128 records a preview check forced to fail that left no process behind, and the packed fixture run (testPreview, waitFor) passes on main"
+        }
+      ]
     }
   ],
   "positions": [],
@@ -37,6 +50,11 @@
       "at": "2026-12-25T08:34:43Z",
       "by": "Chief of staff (daily sweep)",
       "action": "our own issue (Opened by an agent (marker in the body) for clean-ups agents noticed while running this repository's own test scripts: https://github.com/Igloczek/astro-bun-adapter/issues/123. The thread has no comments, and no person reported the problem.)"
+    },
+    {
+      "at": "2026-12-25T08:34:46Z",
+      "by": "Chief of staff (daily sweep)",
+      "action": "item set original"
     }
   ],
   "own": {
