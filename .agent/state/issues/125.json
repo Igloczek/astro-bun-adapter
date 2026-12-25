@@ -7,9 +7,9 @@
   "reporter": "Igloczek",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:f88dd62788e018c4229b4a7f1ee6d1a4",
-    "since": "2026-12-25T10:21:27Z",
-    "from": "workflow:ab905dafc4ca143fb120b8418ca6a9f7"
+    "name": "workflow:5423d417b88c8d67f1b1fc4c17ca3d50",
+    "since": "2026-12-25T10:40:34Z",
+    "from": "workflow:f88dd62788e018c4229b4a7f1ee6d1a4"
   },
   "resolution": "fix",
   "problem": "The README section \"Unhandled promise rejections\" (new in 1.6.1) leaves out two limits. It should also say: (1) when a standalone and a middleware build run in one process, the protection ends during shutdown once the standalone server has drained, even if your own server is still finishing requests; (2) add your own listener with process.on, because with a one-shot listener (once or prependOnceListener) the adapter may log the error as well.",
@@ -140,6 +140,11 @@
       "at": "2026-12-25T10:39:46Z",
       "by": "Chief of staff (daily sweep)",
       "action": "our own issue (Opened by an agent (marker in the body) to clarify a README section agents wrote for 1.6.1: https://github.com/Igloczek/astro-bun-adapter/issues/125. The only comment, by sapeya-dev, offers to write the change (https://github.com/Igloczek/astro-bun-adapter/issues/125#issuecomment-7979928075) and reports no problem of their own. That offer was accepted and answered: sapeya-dev is the author of pull request https://github.com/Igloczek/astro-bun-adapter/pull/126, merged as 86537944cc493c3d6a1ee32ee637ff91c3d6224a and released in v1.6.2, and was thanked there: https://github.com/Igloczek/astro-bun-adapter/pull/126#issuecomment-7987558245)"
+    },
+    {
+      "at": "2026-12-25T10:40:34Z",
+      "by": "workflow:5423d417b88c8d67f1b1fc4c17ca3d50",
+      "action": "claim"
     }
   ],
   "own": {
