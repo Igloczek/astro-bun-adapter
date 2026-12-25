@@ -89,6 +89,17 @@
       "at": "2026-12-23T09:39:13Z",
       "by": "workflow:ab905dafc4ca143fb120b8418ca6a9f7/agent",
       "action": "item set original"
+    },
+    {
+      "at": "2026-12-25T08:34:50Z",
+      "by": "Chief of staff (daily sweep)",
+      "action": "our own issue (Opened by an agent (marker in the body) to clarify a README section agents wrote for 1.6.1: https://github.com/Igloczek/astro-bun-adapter/issues/125. The only comment, by sapeya-dev, offers to write the change (https://github.com/Igloczek/astro-bun-adapter/issues/125#issuecomment-7979928075); it reports no problem of their own.)"
     }
-  ]
+  ],
+  "own": {
+    "at": "2026-12-25T08:34:50Z",
+    "by": "Chief of staff (daily sweep)",
+    "evidence": "Opened by an agent (marker in the body) to clarify a README section agents wrote for 1.6.1: https://github.com/Igloczek/astro-bun-adapter/issues/125. The only comment, by sapeya-dev, offers to write the change (https://github.com/Igloczek/astro-bun-adapter/issues/125#issuecomment-7979928075); it reports no problem of their own.",
+    "reporterWas": "Igloczek"
+  }
 }
