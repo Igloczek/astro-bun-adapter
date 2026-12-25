@@ -1954,6 +1954,53 @@ async function assertCodeIsNotAnImage(baseUrl: string) {
   }
 }
 
+/** Executables that Bun lays out without a server directory. */
+async function testUnsupportedExecutables() {
+  const entry = "./dist/server/entry.mjs";
+  const asset = ["--asset", "dist/client"];
+  const commands = [
+    ["build", "--compile", entry, ...asset],
+    ...(canCompile
+      ? [
+          ["compile", "--no-aot", entry, ...asset],
+          ["compile", entry],
+        ]
+      : []),
+  ];
+  const deployed = path.join(temporary, "unsupported");
+  await mkdir(deployed);
+  try {
+    await Promise.all(
+      commands.map(async (command, index) => {
+        const executable = path.join(deployed, `server-${index}`);
+        await run(["bun", ...command, "--outfile", executable], site);
+        const server = Bun.spawn([executable], {
+          cwd: deployed,
+          env: { ...Bun.env, HOST: "127.0.0.1", PORT: "0" },
+          stdout: "ignore",
+          stderr: "pipe",
+        });
+        const stderr = readStderr(server);
+        const label = `bun ${command.join(" ")}`;
+        try {
+          assert.equal(await waitForExitCode(server), 1, label);
+        } finally {
+          server.kill("SIGKILL");
+          await server.exited;
+        }
+        assert.match(
+          await stderr,
+          /In an executable.*`bun compile \.\/dist\/server\/entry\.mjs --asset dist\/client`/,
+          label,
+        );
+      }),
+    );
+  } finally {
+    // Each executable is 100 to 160 MB.
+    await rm(deployed, { recursive: true, force: true });
+  }
+}
+
 async function testCompiledServer() {
   if (!canCompile) {
     console.log(
@@ -3036,6 +3083,7 @@ try {
   await assertRecordedFiles(path.join(site, "dist"));
   await addClientFiles();
   await testCompiledServer();
+  await testUnsupportedExecutables();
   await testMissingHeadersWarning();
   await testStandalone();
   await testPortableOutput();

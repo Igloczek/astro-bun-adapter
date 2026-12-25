@@ -10,6 +10,9 @@ import { PACKAGE_NAME } from "./config.js";
 
 export const STATIC_HEADERS_FILE = "_headers.json";
 
+/** Where Bun puts the files of an executable: `B:/~BUN/` on Windows. */
+const EMBEDDED_URL = /^file:\/\/\/(\$bunfs|B:\/~BUN)\//;
+
 export function resolveServerDir(
   options: Options,
   entryUrl: string = import.meta.url,
@@ -22,8 +25,11 @@ export function resolveServerDir(
   while (path.basename(serverDir) !== serverFolder) {
     const parent = path.dirname(serverDir);
     if (parent === serverDir) {
+      const advice = EMBEDDED_URL.test(entryUrl)
+        ? "In an executable, the server needs its client files and Bun 1.5 or newer: build it with a command such as `bun compile ./dist/server/entry.mjs --asset dist/client`, or with your own server file as the entry, without `--no-aot`. `bun build --compile` only works with `--aot`."
+        : `Keep the built server entry inside a "${serverFolder}" directory when relocating or bundling the Astro output.`;
       throw new Error(
-        `[${PACKAGE_NAME}] Could not find the server directory "${serverFolder}" by walking up from "${entryUrl}". Keep the built server entry inside a "${serverFolder}" directory when relocating or bundling the Astro output.`,
+        `[${PACKAGE_NAME}] Could not find the server directory "${serverFolder}" by walking up from "${entryUrl}". ${advice}`,
       );
     }
     serverDir = parent;
