@@ -18,12 +18,12 @@
     {
       "id": "original",
       "summary": "The README section \"Unhandled promise rejections\" (new in 1.6.1) leaves out two limits. It should also say: (1) when a standalone and a middleware build run in one process, the protection ends during shutdown once the standalone server has drained, even if your own server is still finishing requests; (2) add your own listener with process.on, because with a one-shot listener (once or prependOnceListener) the adapter may log the error as well.",
-      "status": "fix-in-build",
+      "status": "decided",
       "commit": "86537944cc493c3d6a1ee32ee637ff91c3d6224a",
       "evidence": {
-        "at": "2026-12-23T09:39:13Z",
-        "by": "workflow:ab905dafc4ca143fb120b8418ca6a9f7/agent",
-        "version": "v1.6.2"
+        "at": "2026-12-25T08:34:53Z",
+        "by": "Chief of staff (daily sweep)",
+        "decision": "https://github.com/Igloczek/astro-bun-adapter/blob/main/README.md#unhandled-promise-rejections"
       },
       "log": [
         {
@@ -31,6 +31,12 @@
           "at": "2026-12-23T09:39:13Z",
           "by": "workflow:ab905dafc4ca143fb120b8418ca6a9f7/agent",
           "version": "v1.6.2"
+        },
+        {
+          "status": "decided",
+          "at": "2026-12-25T08:34:53Z",
+          "by": "Chief of staff (daily sweep)",
+          "decision": "https://github.com/Igloczek/astro-bun-adapter/blob/main/README.md#unhandled-promise-rejections"
         }
       ]
     }
@@ -94,6 +100,11 @@
       "at": "2026-12-25T08:34:50Z",
       "by": "Chief of staff (daily sweep)",
       "action": "our own issue (Opened by an agent (marker in the body) to clarify a README section agents wrote for 1.6.1: https://github.com/Igloczek/astro-bun-adapter/issues/125. The only comment, by sapeya-dev, offers to write the change (https://github.com/Igloczek/astro-bun-adapter/issues/125#issuecomment-7979928075); it reports no problem of their own.)"
+    },
+    {
+      "at": "2026-12-25T08:34:54Z",
+      "by": "Chief of staff (daily sweep)",
+      "action": "item set original"
     }
   ],
   "own": {
