@@ -18,8 +18,21 @@
     {
       "id": "original",
       "summary": "Dependabot pull request: bump the development-dependencies group with 5 updates: astro 7.5.2 to 7.5.3, oxfmt 0.83.0 to 0.84.0, oxlint 1.98.0 to 1.99.0, oxlint-tsgolint 7.0.2009 to 7.1.2000, typescript 7.0.2 to 7.1.2.",
-      "status": "open",
-      "commit": "0b9724a4cc3fbc89cf39510f664f44b64728832f"
+      "status": "test-passing",
+      "commit": "0b9724a4cc3fbc89cf39510f664f44b64728832f",
+      "evidence": {
+        "at": "2026-12-26T08:56:00Z",
+        "by": "workflow:9e818c3daa2c68323b72fc6242dafea3/agent",
+        "test": "test/unit/lockfile.test.ts (fails on the #137 lockfile, passes on main at 0b9724a); all required checks passed on #138, whose tree is identical to 0b9724a"
+      },
+      "log": [
+        {
+          "status": "test-passing",
+          "at": "2026-12-26T08:56:00Z",
+          "by": "workflow:9e818c3daa2c68323b72fc6242dafea3/agent",
+          "test": "test/unit/lockfile.test.ts (fails on the #137 lockfile, passes on main at 0b9724a); all required checks passed on #138, whose tree is identical to 0b9724a"
+        }
+      ]
     }
   ],
   "positions": [
@@ -69,6 +82,11 @@
       "at": "2026-12-26T08:55:53Z",
       "by": "workflow:9e818c3daa2c68323b72fc6242dafea3",
       "action": "position"
+    },
+    {
+      "at": "2026-12-26T08:56:00Z",
+      "by": "workflow:9e818c3daa2c68323b72fc6242dafea3/agent",
+      "action": "item set original"
     }
   ]
 }
