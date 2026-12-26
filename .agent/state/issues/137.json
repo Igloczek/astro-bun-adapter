@@ -20,7 +20,14 @@
       "status": "open"
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-26T08:43:43Z",
+      "by": "workflow:55fd3fc7ab17143c268d23ead0634fed",
+      "text": "Accept all five development dependency bumps, but do not merge this pull request as it is. Supersede it with our own pull request that keeps the libc fields in bun.lock, then close this one with a link once ours is merged.",
+      "evidence": "The required 'Quality and package' check fails only on the two bun.lock libc tests: Dependabot's lockfile dropped all 62 libc fields present on main. With those fields restored and no source changes, the full scripts/verify passed locally on Bun 1.5.0 and Astro 7.5.3; that combination has not run in GitHub CI yet. #112 superseded #111 the same way."
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -34,6 +41,11 @@
       "at": "2026-12-26T08:33:12Z",
       "by": "workflow:55fd3fc7ab17143c268d23ead0634fed",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-26T08:43:43Z",
+      "by": "workflow:55fd3fc7ab17143c268d23ead0634fed",
+      "action": "position"
     }
   ]
 }
