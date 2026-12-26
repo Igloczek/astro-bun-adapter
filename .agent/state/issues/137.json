@@ -17,7 +17,8 @@
     {
       "id": "original",
       "summary": "Dependabot pull request: bump the development-dependencies group with 5 updates: astro 7.5.2 to 7.5.3, oxfmt 0.83.0 to 0.84.0, oxlint 1.98.0 to 1.99.0, oxlint-tsgolint 7.0.2009 to 7.1.2000, typescript 7.0.2 to 7.1.2.",
-      "status": "open"
+      "status": "open",
+      "commit": "0b9724a4cc3fbc89cf39510f664f44b64728832f"
     }
   ],
   "positions": [
@@ -46,6 +47,11 @@
       "at": "2026-12-26T08:43:43Z",
       "by": "workflow:55fd3fc7ab17143c268d23ead0634fed",
       "action": "position"
+    },
+    {
+      "at": "2026-12-26T08:53:01Z",
+      "by": "thread:mcp:launch:2fd3a5410ae7b5e0fa32a1942aa9bb5918fc698f112a2ca868593915df6bd19c",
+      "action": "item commit original"
     }
   ]
 }
