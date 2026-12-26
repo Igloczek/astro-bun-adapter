@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/astro-bun-adapter",
+  "issue": 137,
+  "title": "Dependabot pull request: bump the development-dependencies group with 5 updates: astro 7.5.2 to 7.5.3, oxfmt 0.83.0 to 0.84.0, oxlint 1.98.0 to 1.99.0, oxlint-tsgolint 7.0.2009 to 7.1.2000, typescript 7.0.2 to 7.1.2.",
+  "kind": "pr",
+  "reporter": "dependabot[bot]",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "Dependabot pull request: bump the development-dependencies group with 5 updates: astro 7.5.2 to 7.5.3, oxfmt 0.83.0 to 0.84.0, oxlint 1.98.0 to 1.99.0, oxlint-tsgolint 7.0.2009 to 7.1.2000, typescript 7.0.2 to 7.1.2.",
+  "acceptance": "The default branch uses the five requested development dependency versions (or a documented reason declines a given bump), and the full verification and all required CI checks pass with them.",
+  "items": [
+    {
+      "id": "original",
+      "summary": "Dependabot pull request: bump the development-dependencies group with 5 updates: astro 7.5.2 to 7.5.3, oxfmt 0.83.0 to 0.84.0, oxlint 1.98.0 to 1.99.0, oxlint-tsgolint 7.0.2009 to 7.1.2000, typescript 7.0.2 to 7.1.2.",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-26T08:32:55Z",
+      "by": "workflow:55fd3fc7ab17143c268d23ead0634fed/agent",
+      "action": "init"
+    }
+  ]
+}
