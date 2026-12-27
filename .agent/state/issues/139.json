@@ -92,6 +92,11 @@
       "at": "2026-12-27T08:44:48Z",
       "by": "workflow:164ff5b6a653e8ee860c3fb5b5e38ba3",
       "action": "position"
+    },
+    {
+      "at": "2026-12-27T08:45:25Z",
+      "by": "workflow:164ff5b6a653e8ee860c3fb5b5e38ba3",
+      "action": "about to post own-done"
     }
   ],
   "own": {
@@ -99,5 +104,11 @@
     "by": "Chief of staff",
     "evidence": "An agent wrote https://github.com/Igloczek/astro-bun-adapter/issues/139 (marked) after agents prototyped single-executable builds of four apps; the need it describes comes from that prototype. No person reported it: the thread has no comments, and the reporter of https://github.com/Igloczek/astro-bun-adapter/issues/120 asked about performance.",
     "reporterWas": "Igloczek"
+  },
+  "pending": {
+    "164ff5b6a653e8ee860c3fb5b5e38ba3:own-done": {
+      "hash": "926a9dcbe24c6ca1",
+      "at": "2026-12-27T08:45:24Z"
+    }
   }
 }
