@@ -30,7 +30,8 @@
           "by": "Docs #139",
           "decision": "https://github.com/Igloczek/astro-bun-adapter/blob/main/.agent/decisions/2026-12-27-no-single-executable-build-step.md"
         }
-      ]
+      ],
+      "commit": "7d7a806d993516cd4e69aaa94f50106e320bdf00"
     }
   ],
   "positions": [
@@ -69,6 +70,11 @@
       "at": "2026-12-27T08:41:30Z",
       "by": "Docs #139",
       "action": "item set original"
+    },
+    {
+      "at": "2026-12-27T08:41:33Z",
+      "by": "Docs #139",
+      "action": "item commit original"
     }
   ],
   "own": {
