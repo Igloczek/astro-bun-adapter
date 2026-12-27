@@ -17,7 +17,20 @@
     {
       "id": "original",
       "summary": "Manual compilation with Bun 1.5+ is documented, but across four server-rendered apps each project still had to maintain its own supervisor entry point, asset flags and native dependency setup to get a single executable. Explicit request: could the adapter generate one executable as an optional final step of `astro build`, leaving the default build unchanged?",
-      "status": "open"
+      "status": "decided",
+      "evidence": {
+        "at": "2026-12-27T08:41:29Z",
+        "by": "Docs #139",
+        "decision": "https://github.com/Igloczek/astro-bun-adapter/blob/main/.agent/decisions/2026-12-27-no-single-executable-build-step.md"
+      },
+      "log": [
+        {
+          "status": "decided",
+          "at": "2026-12-27T08:41:29Z",
+          "by": "Docs #139",
+          "decision": "https://github.com/Igloczek/astro-bun-adapter/blob/main/.agent/decisions/2026-12-27-no-single-executable-build-step.md"
+        }
+      ]
     }
   ],
   "positions": [
@@ -51,6 +64,11 @@
       "at": "2026-12-27T08:37:03Z",
       "by": "Chief of staff",
       "action": "our own issue (An agent wrote https://github.com/Igloczek/astro-bun-adapter/issues/139 (marked) after agents prototyped single-executable builds of four apps; the need it describes comes from that prototype. No person reported it: the thread has no comments, and the reporter of https://github.com/Igloczek/astro-bun-adapter/issues/120 asked about performance.)"
+    },
+    {
+      "at": "2026-12-27T08:41:30Z",
+      "by": "Docs #139",
+      "action": "item set original"
     }
   ],
   "own": {
