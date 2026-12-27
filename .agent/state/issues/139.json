@@ -20,7 +20,14 @@
       "status": "open"
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "at": "2026-12-27T08:36:14Z",
+      "by": "workflow:1f79249abfe363f73c409a43f8f1feab",
+      "text": "Don't add an executable build step to the adapter for now. The documented `bun compile` command, with the README's supervisor file when several workers are needed, already produces a working single executable. Projects that want it inside `astro build` can share a small integration of their own. Reconsider if someone outside the project needs it, or when Bun marks ahead-of-time compilation stable and the oldest supported Bun includes it.",
+      "evidence": "Tested adapter 1.8.3, Astro 7.5.3 and Bun 1.5.0 on Linux x64. An executable built with the README steps ran alone in a clean Debian container. An on-demand page, a prerendered page, a public file and a resized image matched the regular build, and CSP headers were present on the same pages. With two workers, a killed worker was replaced and shutdown without requests in flight exited with code 0. Sharp needed no extra setup. An app-side integration of about 20 lines did the same during `astro build` when Astro ran under Bun. `bun compile` is experimental and missing from Bun 1.4.5, the oldest supported version. The project's 2026-10-26 decision keeps process supervision in an app-owned script. Not tested: ARM64, musl builds and native packages other than Sharp."
+    }
+  ],
   "flags": [],
   "comments": [],
   "closed": null,
@@ -34,6 +41,11 @@
       "at": "2026-12-27T08:32:40Z",
       "by": "workflow:1f79249abfe363f73c409a43f8f1feab",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-27T08:36:14Z",
+      "by": "workflow:1f79249abfe363f73c409a43f8f1feab",
+      "action": "position"
     }
   ]
 }
