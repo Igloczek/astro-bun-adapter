@@ -6,7 +6,10 @@
   "kind": "issue",
   "reporter": "Igloczek",
   "affectedUsers": [],
-  "owner": null,
+  "owner": {
+    "name": "workflow:1f79249abfe363f73c409a43f8f1feab",
+    "since": "2026-12-27T08:32:40Z"
+  },
   "resolution": "fix",
   "problem": "Manual compilation with Bun 1.5+ is documented, but across four server-rendered apps each project still had to maintain its own supervisor entry point, asset flags and native dependency setup to get a single executable. Explicit request: could the adapter generate one executable as an optional final step of `astro build`, leaving the default build unchanged?",
   "acceptance": "A server-rendered Astro app can be packaged as one executable without each project maintaining its own supervisor entry point, asset flags and native dependency setup. Copied alone into a clean, compatible Linux container (required system libraries, writable temporary directory; no Bun, node_modules or external dist/), it matches the regular build for SSR, static files, prerendered HTML, headers and image resizing, from any working directory. With two workers, a stopped worker is replaced and shutdown is graceful. Middleware-mode apps with their own server entry can be packaged too. The default `astro build` output is unchanged.",
@@ -26,6 +29,11 @@
       "at": "2026-12-27T08:32:24Z",
       "by": "workflow:1f79249abfe363f73c409a43f8f1feab/agent",
       "action": "init"
+    },
+    {
+      "at": "2026-12-27T08:32:40Z",
+      "by": "workflow:1f79249abfe363f73c409a43f8f1feab",
+      "action": "claim"
     }
   ]
 }
