@@ -79,7 +79,7 @@ With Bun 1.5 or newer, [`bun compile`](https://bun.com/docs/compiler/libraries) 
 bun compile ./dist/server/entry.mjs --asset dist/client --outfile server
 ```
 
-In middleware mode, compile your own server file the same way. `--asset dist/client` holds the public files, prerendered pages and image sources, and the server doesn't start without ahead-of-time compilation: don't use `--no-aot`, or `bun build --compile` without `--aot`. With `staticHeaders` and CSP, also add `--asset dist/_headers.json`. Sharp needs a writable temporary directory (`TMPDIR`), because Bun unpacks its native library there. For several processes, see [below](#multiple-processes).
+In middleware mode, compile your own server file the same way. `--asset dist/client` holds the public files, prerendered pages and image sources, and the server doesn't start without ahead-of-time compilation: don't use `--no-aot`, or `bun build --compile` without `--aot`. With `staticHeaders` and CSP, also add `--asset dist/_headers.json`. Sharp needs a writable temporary directory (`TMPDIR`), because Bun unpacks its native library there. An executable built on a glibc system, such as Debian, needs a glibc runtime image: it doesn't start on Alpine. For several processes, see [below](#multiple-processes).
 
 ## Images
 
