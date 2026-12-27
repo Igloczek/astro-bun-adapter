@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "repo": "Igloczek/astro-bun-adapter",
+  "issue": 139,
+  "title": "Manual compilation with Bun 1.5+ is documented, but across four server-rendered apps each project still had to maintain its own supervisor entry point, asset flags and native dependency setup to get a single executable. Explicit request: could the adapter generate one executable as an optional final step of `astro build`, leaving the default build unchanged?",
+  "kind": "issue",
+  "reporter": "Igloczek",
+  "affectedUsers": [],
+  "owner": null,
+  "resolution": "fix",
+  "problem": "Manual compilation with Bun 1.5+ is documented, but across four server-rendered apps each project still had to maintain its own supervisor entry point, asset flags and native dependency setup to get a single executable. Explicit request: could the adapter generate one executable as an optional final step of `astro build`, leaving the default build unchanged?",
+  "acceptance": "A server-rendered Astro app can be packaged as one executable without each project maintaining its own supervisor entry point, asset flags and native dependency setup. Copied alone into a clean, compatible Linux container (required system libraries, writable temporary directory; no Bun, node_modules or external dist/), it matches the regular build for SSR, static files, prerendered HTML, headers and image resizing, from any working directory. With two workers, a stopped worker is replaced and shutdown is graceful. Middleware-mode apps with their own server entry can be packaged too. The default `astro build` output is unchanged.",
+  "items": [
+    {
+      "id": "original",
+      "summary": "Manual compilation with Bun 1.5+ is documented, but across four server-rendered apps each project still had to maintain its own supervisor entry point, asset flags and native dependency setup to get a single executable. Explicit request: could the adapter generate one executable as an optional final step of `astro build`, leaving the default build unchanged?",
+      "status": "open"
+    }
+  ],
+  "positions": [],
+  "flags": [],
+  "comments": [],
+  "closed": null,
+  "history": [
+    {
+      "at": "2026-12-27T08:32:24Z",
+      "by": "workflow:1f79249abfe363f73c409a43f8f1feab/agent",
+      "action": "init"
+    }
+  ]
+}
