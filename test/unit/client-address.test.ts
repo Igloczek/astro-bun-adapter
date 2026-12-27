@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { isIP } from "node:net";
 
 import type { BaseApp } from "astro/app";
 
@@ -65,6 +66,94 @@ describe("trusted proxies", () => {
       headers: { "x-forwarded-for": forwarded },
     });
     expect(resolveClientAddress(request, "10.0.0.1", proxies)).toBe(expected);
+  });
+
+  // A server that listens on `::` sees IPv4 peers as `::ffff:a.b.c.d`.
+  test.each([
+    ["an IPv4-mapped peer", "::ffff:10.0.1.5", "10.0.1.5"],
+    ["a mapped entry for an IPv4 peer", "10.0.1.5", "::ffff:10.0.1.5"],
+    ["a mapped entry in hexadecimal", "10.0.1.5", "::FFFF:0A00:0105"],
+    ["a mapped entry in full", "::ffff:10.0.1.5", "0:0:0:0:0:ffff:a00:105"],
+    ["an uppercase IPv6 entry", "fd00::2", "FD00::2"],
+    ["an uncompressed IPv6 entry", "fd00::2", "fd00:0:0:0:0:0:0:0002"],
+    // Bun's URL parser rejects `::` with four groups and a dotted ending.
+    ["a dotted ending", "fd00:1:2:3::a00:105", "fd00:1:2:3::10.0.1.5"],
+    ["a dotted peer", "fd00:1:2:3::10.0.1.5", "fd00:1:2:3::a00:105"],
+    ["an address with a zone", "fe80::1%eth0", "fe80::1%eth0"],
+  ])("trusts %s", (_, address, listed) => {
+    const resolve = (
+      forwarded: string,
+      peer: string,
+      listedProxies: string[],
+    ) =>
+      resolveClientAddress(
+        new Request("https://example.com", {
+          headers: { "x-forwarded-for": forwarded },
+        }),
+        peer,
+        listedProxies,
+      );
+    expect(resolve("203.0.113.9", address, [listed])).toBe("203.0.113.9");
+    expect(
+      resolve(`203.0.113.9, ${address}`, "192.0.2.1", ["192.0.2.1", listed]),
+    ).toBe("203.0.113.9");
+  });
+
+  test.each([
+    ["another mapped address", "::ffff:10.0.1.6", "10.0.1.5"],
+    ["an IPv4-compatible address", "::10.0.1.5", "10.0.1.5"],
+    ["an IPv4-translated address", "::ffff:0:10.0.1.5", "10.0.1.5"],
+    ["a NAT64 address", "64:ff9b::10.0.1.5", "10.0.1.5"],
+    ["a mapped address with a zone", "::ffff:10.0.1.5%eth0", "10.0.1.5"],
+    ["the same address in another zone", "fe80::1%eth1", "fe80::1%eth0"],
+    ["a zone when none is listed", "fe80::1%eth0", "fe80::1"],
+  ])("does not trust %s", (_, address, listed) => {
+    const request = new Request("https://example.com", {
+      headers: { "x-forwarded-for": `203.0.113.9, ${address}` },
+    });
+    expect(resolveClientAddress(request, address, [listed])).toBe(address);
+    expect(
+      resolveClientAddress(request, "192.0.2.1", ["192.0.2.1", listed]),
+    ).toBe(address);
+  });
+
+  test("accepts every valid address in the list and the header", () => {
+    const groups = ["1", "2", "3", "4", "5", "6"];
+    const dotted = [`${groups.join(":")}:10.0.1.5`];
+    for (let left = 0; left <= 5; left += 1) {
+      for (let right = 0; left + right <= 5; right += 1) {
+        const tail = [...groups.slice(0, right), "10.0.1.5"].join(":");
+        dotted.push(`${groups.slice(0, left).join(":")}::${tail}`);
+      }
+    }
+    for (const address of dotted) {
+      expect(isIP(address)).toBe(6);
+      const request = new Request("https://example.com", {
+        headers: { "x-forwarded-for": address },
+      });
+      const hex = address.replace("10.0.1.5", "a00:105");
+      expect(resolveClientAddress(request, "192.0.2.1", ["192.0.2.1"])).toBe(
+        address,
+      );
+      expect(resolveClientAddress(request, "192.0.2.1", [address])).toBe(
+        "192.0.2.1",
+      );
+      expect(
+        resolveClientAddress(request, "192.0.2.1", ["192.0.2.1", hex]),
+      ).toBe("192.0.2.1");
+    }
+  });
+
+  test("reports addresses as they were received", () => {
+    const request = new Request("https://example.com", {
+      headers: { "x-forwarded-for": "::ffff:203.0.113.9" },
+    });
+    expect(resolveClientAddress(request, "::ffff:192.0.2.1", [])).toBe(
+      "::ffff:192.0.2.1",
+    );
+    expect(resolveClientAddress(request, "::ffff:10.0.1.5", ["10.0.1.5"])).toBe(
+      "::ffff:203.0.113.9",
+    );
   });
 
   test("falls back to the peer when the forwarding chain is malformed", () => {

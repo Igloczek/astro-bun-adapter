@@ -2,6 +2,12 @@
 
 All notable changes are documented here. This project follows Semantic Versioning.
 
+## 1.8.4 - 2026-12-27
+
+### Fixed
+
+- **`trustedProxies` works when the server listens on `::`.** With `HOST=::`, Bun reports a proxy at `10.0.1.5` as `::ffff:10.0.1.5`, so `trustedProxies: ["10.0.1.5"]` didn't match and `Astro.clientAddress` was the proxy's address for every visitor. Now a listed proxy matches in either form. Other spellings of the same IPv6 address, such as `FD00::2` for `fd00::2`, match too. No setting needs to change, and an address that isn't listed is still not trusted.
+
 ## 1.8.3 - 2026-12-25
 
 ### Fixed

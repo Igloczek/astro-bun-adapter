@@ -21,6 +21,38 @@ function firstForwardedValue(value: string | null) {
   return token || undefined;
 }
 
+const DOTTED_ENDING = /(\d+)\.(\d+)\.(\d+)\.(\d+)$/;
+const MAPPED_IPV4 = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/;
+
+function hexGroup(high: string, low: string) {
+  return ((Number(high) << 8) | Number(low)).toString(16);
+}
+
+/**
+ * One spelling per address, only for comparing. A server that listens on `::`
+ * sees IPv4 peers as `::ffff:10.0.1.5`, which is the same address as
+ * `10.0.1.5`. An address with a zone (`fe80::1%eth0`) is kept as written: the
+ * zone is part of it, and URLs can't hold one. A dotted ending is written in
+ * hexadecimal first: Bun's URL parser rejects valid addresses such as
+ * `fd00:1:2:3::10.0.1.5`.
+ */
+function comparableAddress(address: string) {
+  if (isIP(address) !== 6 || address.includes("%")) return address;
+  const hexadecimal = address.replace(
+    DOTTED_ENDING,
+    (_, a: string, b: string, c: string, d: string) =>
+      `${hexGroup(a, b)}:${hexGroup(c, d)}`,
+  );
+  const ipv6 = new URL(`http://[${hexadecimal}]`).hostname.slice(1, -1);
+  const mapped = MAPPED_IPV4.exec(ipv6);
+  if (!mapped) return ipv6;
+  return mapped
+    .slice(1)
+    .map((group) => Number.parseInt(group, 16))
+    .flatMap((group) => [group >> 8, group & 0xff])
+    .join(".");
+}
+
 /**
  * Resolves the last untrusted hop without trusting client-supplied headers.
  * Each proxy appends the address it saw, so only the entries that trusted
@@ -32,12 +64,17 @@ export function resolveClientAddress(
   peerAddress: string | undefined,
   trustedProxies: readonly string[],
 ) {
-  if (!peerAddress || !trustedProxies.includes(peerAddress)) return peerAddress;
+  if (!peerAddress || trustedProxies.length === 0) return peerAddress;
+
+  const trusted = new Set(trustedProxies.map(comparableAddress));
+  const isTrusted = (address: string) =>
+    trusted.has(comparableAddress(address));
+  if (!isTrusted(peerAddress)) return peerAddress;
 
   const forwarded = request.headers.get("x-forwarded-for")?.split(",") ?? [];
   const lastUntrusted = forwarded
     .map((entry) => entry.trim())
-    .findLast((entry) => !trustedProxies.includes(entry));
+    .findLast((entry) => !isTrusted(entry));
   return lastUntrusted && isIP(lastUntrusted) ? lastUntrusted : peerAddress;
 }
 

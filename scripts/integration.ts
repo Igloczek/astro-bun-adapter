@@ -75,13 +75,14 @@ async function startRunner(
   mode: "middleware" | "standalone",
   entry: string,
   cwd = site,
+  host = "127.0.0.1",
 ) {
   const process = Bun.spawn(["bun", path.join(site, "runner.ts")], {
     cwd,
     env: {
       ...Bun.env,
       ADAPTER_MODE: mode,
-      HOST: "127.0.0.1",
+      HOST: host,
       PORT: "0",
       SERVER_ENTRY: entry,
     },
@@ -1424,6 +1425,55 @@ async function assertForwardedAddress(baseUrl: string) {
   }
 }
 
+function canListenOnIPv6() {
+  try {
+    void Bun.serve({
+      hostname: "::",
+      port: 0,
+      fetch: () => new Response(),
+    }).stop(true);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** On `::`, Bun reports the trusted 127.0.0.1 as `::ffff:127.0.0.1`. */
+async function testTrustedProxyOnIPv6Listener() {
+  if (!canListenOnIPv6()) {
+    console.log("Skipping the trusted proxy check on `::`: no IPv6.");
+    return;
+  }
+  const runner = await startRunner(
+    "standalone",
+    "dist/server/entry.mjs",
+    site,
+    "::",
+  );
+  try {
+    const { status, body } = await rawRequest(
+      Number(new URL(runner.baseUrl).port),
+      "/",
+      { "X-Forwarded-For": "x, 203.0.113.8, ::ffff:127.0.0.1" },
+    );
+    assert.equal(status, 200);
+    assert.match(body, /data-address="203\.0\.113\.8"/);
+    if (process.platform === "linux") {
+      // Another loopback address is not in trustedProxies.
+      const untrusted = await rawRequest(
+        Number(new URL(runner.baseUrl).port),
+        "/",
+        { "X-Forwarded-For": "203.0.113.8" },
+        "localhost",
+        "127.0.0.5",
+      );
+      assert.match(untrusted.body, /data-address="::ffff:127\.0\.0\.5"/);
+    }
+  } finally {
+    await runner.stop();
+  }
+}
+
 async function assertUntrustedHostIgnored(baseUrl: string) {
   const port = Number(new URL(baseUrl).port);
   const { status, body } = await rawRequest(port, "/", {}, "evil.example");
@@ -2131,6 +2181,7 @@ async function testStandalone() {
   await testSignalDuringStartup();
   await testStandaloneRejections();
   await testRejectRemovedTls();
+  await testTrustedProxyOnIPv6Listener();
 
   const relocated = path.join(site, "relocated-dist");
   await rename(built, relocated);
