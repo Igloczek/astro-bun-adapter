@@ -7,8 +7,9 @@
   "reporter": "Igloczek",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:1f79249abfe363f73c409a43f8f1feab",
-    "since": "2026-12-27T08:32:40Z"
+    "name": "workflow:164ff5b6a653e8ee860c3fb5b5e38ba3",
+    "since": "2026-12-27T08:42:14Z",
+    "from": "workflow:1f79249abfe363f73c409a43f8f1feab"
   },
   "resolution": "fix",
   "problem": "Manual compilation with Bun 1.5+ is documented, but across four server-rendered apps each project still had to maintain its own supervisor entry point, asset flags and native dependency setup to get a single executable. Explicit request: could the adapter generate one executable as an optional final step of `astro build`, leaving the default build unchanged?",
@@ -75,6 +76,11 @@
       "at": "2026-12-27T08:41:33Z",
       "by": "Docs #139",
       "action": "item commit original"
+    },
+    {
+      "at": "2026-12-27T08:42:14Z",
+      "by": "workflow:164ff5b6a653e8ee860c3fb5b5e38ba3",
+      "action": "claim"
     }
   ],
   "own": {
