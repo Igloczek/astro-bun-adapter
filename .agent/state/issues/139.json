@@ -46,6 +46,17 @@
       "at": "2026-12-27T08:36:14Z",
       "by": "workflow:1f79249abfe363f73c409a43f8f1feab",
       "action": "position"
+    },
+    {
+      "at": "2026-12-27T08:37:03Z",
+      "by": "Chief of staff",
+      "action": "our own issue (An agent wrote https://github.com/Igloczek/astro-bun-adapter/issues/139 (marked) after agents prototyped single-executable builds of four apps; the need it describes comes from that prototype. No person reported it: the thread has no comments, and the reporter of https://github.com/Igloczek/astro-bun-adapter/issues/120 asked about performance.)"
     }
-  ]
+  ],
+  "own": {
+    "at": "2026-12-27T08:37:03Z",
+    "by": "Chief of staff",
+    "evidence": "An agent wrote https://github.com/Igloczek/astro-bun-adapter/issues/139 (marked) after agents prototyped single-executable builds of four apps; the need it describes comes from that prototype. No person reported it: the thread has no comments, and the reporter of https://github.com/Igloczek/astro-bun-adapter/issues/120 asked about performance.",
+    "reporterWas": "Igloczek"
+  }
 }
