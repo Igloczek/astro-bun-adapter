@@ -7,8 +7,9 @@
   "reporter": "jesseagleboy",
   "affectedUsers": [],
   "owner": {
-    "name": "workflow:dc57efb6436d0591773acb8614c531a7",
-    "since": "2026-12-23T09:34:27Z"
+    "name": "workflow:951485ce0c49b019e324934a9a86748e",
+    "since": "2026-12-31T07:02:43Z",
+    "from": "workflow:dc57efb6436d0591773acb8614c531a7"
   },
   "resolution": "fix",
   "problem": "Static files and prerendered pages return 404 in a server compiled with bun compile",
@@ -87,6 +88,11 @@
       "at": "2026-12-23T09:37:44Z",
       "by": "workflow:dc57efb6436d0591773acb8614c531a7",
       "action": "fixed-in v1.6.2"
+    },
+    {
+      "at": "2026-12-31T07:02:43Z",
+      "by": "workflow:951485ce0c49b019e324934a9a86748e",
+      "action": "claim"
     }
   ],
   "pending": {
