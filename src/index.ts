@@ -1,5 +1,4 @@
 // Structurally based on @astrojs/node, MIT licensed by the Astro contributors.
-import { sessionDrivers } from "astro/config";
 import type { AstroIntegration, IntegrationResolvedRoute } from "astro";
 
 import {
@@ -29,7 +28,7 @@ import type {
   StaticHeaders,
   UserOptions,
 } from "./types.js";
-import { createConfigPlugin } from "./vite-plugin-config.js";
+import { createConfigPlugin, SESSION_DRIVER_ID } from "./vite-plugin-config.js";
 
 const IMAGE_ENDPOINT = `${PACKAGE_NAME}/image-endpoint.js`;
 const GENERIC_IMAGE_ENDPOINT = "astro/assets/endpoint/generic";
@@ -96,9 +95,10 @@ export default function createIntegration(
         if (session !== false && !session?.driver) {
           logger.info("Enabling sessions with filesystem storage");
           session = {
-            driver: sessionDrivers.fsLite({
-              base: sessionsBase(astroConfig, command),
-            }),
+            driver: {
+              entrypoint: SESSION_DRIVER_ID,
+              config: { base: sessionsBase(astroConfig, command) },
+            },
             cookie: session?.cookie,
             ttl: session?.ttl,
           };

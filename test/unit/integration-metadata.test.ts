@@ -65,7 +65,11 @@ test("enables filesystem sessions when no driver is configured", async () => {
   // Relative, so a build deployed elsewhere stores sessions next to itself.
   expect(session).toMatchObject({
     ttl: 60,
-    driver: { config: { base: "node_modules/.astro/sessions" } },
+    driver: {
+      // Recorded in the build, so it must not be a path on the build machine.
+      entrypoint: "virtual:igloczek-astro-bun-adapter:session-driver",
+      config: { base: "node_modules/.astro/sessions" },
+    },
   });
 });
 
