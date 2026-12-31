@@ -4,7 +4,7 @@
   "issue": 122,
   "title": "Static files and prerendered pages return 404 in a server compiled with bun compile",
   "kind": "issue",
-  "reporter": "jesseagleboy",
+  "reporter": "Igloczek",
   "affectedUsers": [],
   "owner": {
     "name": "workflow:951485ce0c49b019e324934a9a86748e",
@@ -104,6 +104,11 @@
       "at": "2026-12-31T07:08:08Z",
       "by": "workflow:951485ce0c49b019e324934a9a86748e",
       "action": "position"
+    },
+    {
+      "at": "2026-12-31T07:08:55Z",
+      "by": "Chief of staff",
+      "action": "our own issue (Our agent found it while researching https://github.com/Igloczek/astro-bun-adapter/issues/120, as the issue body says. No person reported it: in #120 @jesseagleboy asked a general Bun 1.5 / AOT question and described their stack, never a 404, and wrote nothing in #122 (one eyes reaction).)"
     }
   ],
   "pending": {
@@ -111,5 +116,11 @@
       "hash": "110f4245b19573aa",
       "at": "2026-12-23T09:37:38Z"
     }
+  },
+  "own": {
+    "at": "2026-12-31T07:08:55Z",
+    "by": "Chief of staff",
+    "evidence": "Our agent found it while researching https://github.com/Igloczek/astro-bun-adapter/issues/120, as the issue body says. No person reported it: in #120 @jesseagleboy asked a general Bun 1.5 / AOT question and described their stack, never a 404, and wrote nothing in #122 (one eyes reaction).",
+    "reporterWas": "jesseagleboy"
   }
 }
