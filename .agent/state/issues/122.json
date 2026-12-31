@@ -47,6 +47,14 @@
       "by": "workflow:951485ce0c49b019e324934a9a86748e",
       "text": "Fixed in v1.6.2: a standalone server compiled with `bun compile ./dist/server/entry.mjs --asset dist/client` serves public files, prerendered pages and local Astro images like the uncompiled build. The issue stays open until the reporter confirms.",
       "evidence": "Rechecked with npm releases in a small Astro 7.5.3 app on Bun 1.5.0 (Linux x64). With 1.6.1 the compiled server returned 404 for a public file, a prerendered page and a local image. With 1.6.2 and 1.8.4 it returned 200 for all of them, with the same content types and body hashes as the uncompiled server. `testCompiledServer` in `scripts/integration.ts` covers the same case. Nobody has confirmed the fix in the thread."
+    },
+    {
+      "at": "2026-12-31T07:18:49Z",
+      "by": "workflow:c02554a9ab685cb9d9452474b0733898",
+      "text": "Fixed in v1.6.2: a standalone server compiled with `bun compile ./dist/server/entry.mjs --asset dist/client` serves public files, prerendered pages and local Astro images like the uncompiled build. This is our own issue, so it closes on this proof without a reporter's confirmation.",
+      "evidence": "With npm releases in a small Astro 7.5.3 app on Bun 1.5.0 (Linux x64), the compiled server on 1.6.1 returned 404 for a public file, a prerendered page and a local image. On 1.6.2 and 1.8.4 it returned 200 for all of them, with the same content types and body hashes as the uncompiled server. `testCompiledServer` in `scripts/integration.ts` fails with \"a public file must be served\" when only the fix is removed, and passes with it. The fix commit 61c6cb4 is the v1.6.2 tag.",
+      "newEvidence": "After the last position was recorded, the ledger marked this as our own issue: an agent found the problem while researching #120, and no person reported it in #120 or #122. Closing therefore no longer waits for a reporter's confirmation. The fix and its release are unchanged.",
+      "replaces": "Fixed in v1.6.2: a standalone server compiled with `bun compile ./dist/server/entry.mjs --asset dist/client` serves public files, prerendered pages and local Astro images like the uncompiled build. The issue stays open until the reporter confirms."
     }
   ],
   "flags": [],
@@ -114,6 +122,11 @@
       "at": "2026-12-31T07:10:07Z",
       "by": "workflow:c02554a9ab685cb9d9452474b0733898",
       "action": "claim"
+    },
+    {
+      "at": "2026-12-31T07:18:49Z",
+      "by": "workflow:c02554a9ab685cb9d9452474b0733898",
+      "action": "position"
     }
   ],
   "pending": {
