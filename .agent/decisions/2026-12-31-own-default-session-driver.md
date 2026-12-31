@@ -11,7 +11,7 @@
 - Passing `atomic: true` to `fs-lite`: unstorage 1.17.6 ignores it.
 - Patching or wrapping unstorage: it is Astro's dependency, which a strict install does not resolve from this package.
 
-**Accepted cost:** a process killed during a write can leave a `.<uuid>.tmp` file in the sessions directory. Where the system refuses to replace a file (Windows, a read-only directory), the driver writes in place, as `fs-lite` does.
+**Accepted cost:** a process killed during a write can leave a `.<uuid>.tmp` file in the sessions directory. Where the system refuses to replace a file (Windows, a read-only directory, a file system that can't change modes), the driver writes in place, as `fs-lite` does.
 
 **Entrypoint:** a virtual module ID. Astro writes the driver's entrypoint into the build, so a file URL would leak the build machine's path, and a package subpath would be a new public export that strict installs may not resolve from Astro.
 

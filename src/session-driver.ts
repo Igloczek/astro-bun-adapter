@@ -5,9 +5,17 @@ import { setTimeout as delay } from "node:timers/promises";
 
 const TRAVERSAL = /\.\.:|\.\.$/;
 const RENAME_ATTEMPTS = 5;
-// Windows refuses to replace a file that is open elsewhere, and a directory
-// may allow changing its files but not adding new ones.
-const REPLACE_REFUSED = new Set(["EACCES", "EBUSY", "EPERM"]);
+// Windows refuses to replace a file that is open elsewhere, a directory may
+// allow changing its files but not adding new ones, and some file systems
+// can't change modes.
+const REPLACE_REFUSED = new Set([
+  "EACCES",
+  "EBUSY",
+  "ENOSYS",
+  "ENOTSUP",
+  "EOPNOTSUPP",
+  "EPERM",
+]);
 
 function hasCode(error: unknown, codes: ReadonlySet<string>) {
   return codes.has((error as NodeJS.ErrnoException).code ?? "");
@@ -20,47 +28,43 @@ function missingAsNull(error: unknown) {
   throw error;
 }
 
-async function rename(from: string, to: string) {
-  let renamed = false;
-  for (let attempt = 1; !renamed; attempt++) {
-    try {
-      await fs.rename(from, to);
-      renamed = true;
-    } catch (error) {
-      if (attempt === RENAME_ATTEMPTS || !hasCode(error, REPLACE_REFUSED))
-        throw error;
-      await delay(attempt * 10);
-    }
-  }
-}
-
-/** Readers and parallel writers only ever see one complete value. */
+/**
+ * Readers and parallel writers only ever see one complete value. A write is
+ * dropped when its session was removed meanwhile, so it rarely undoes a logout.
+ */
 async function replaceFile(file: string, value: string) {
+  const stat = () => fs.stat(file).catch(missingAsNull);
   // Its length doesn't depend on the key, so a long key can't exceed the limit.
   const temporary = path.join(path.dirname(file), `.${randomUUID()}.tmp`);
+  const before = await stat();
+  let attempt = 0;
+  let done = false;
   try {
-    const before = await fs.stat(file).catch(missingAsNull);
     await fs.writeFile(temporary, value, {
       encoding: "utf8",
       flag: "wx",
       mode: before ? before.mode & 0o777 : 0o666,
     });
-    const [current, written] = await Promise.all([
-      fs.stat(file).catch(missingAsNull),
-      fs.stat(temporary),
-    ]);
-    if (before && !current) {
-      // A parallel request removed the session: a logout must not be undone.
-      await fs.rm(temporary, { force: true });
-      return;
+    const written = await fs.stat(temporary);
+    if (before && before.mode !== written.mode)
+      await fs.chmod(temporary, before.mode & 0o7777);
+    while (!done) {
+      if (before && !(await stat())) break;
+      try {
+        await fs.rename(temporary, file);
+        done = true;
+      } catch (error) {
+        attempt++;
+        if (attempt === RENAME_ATTEMPTS || !hasCode(error, REPLACE_REFUSED))
+          throw error;
+        await delay(attempt * 10);
+      }
     }
-    if (current && current.mode !== written.mode)
-      await fs.chmod(temporary, current.mode & 0o7777);
-    await rename(temporary, file);
   } catch (error) {
-    await fs.rm(temporary, { force: true }).catch(() => {});
     if (!hasCode(error, REPLACE_REFUSED)) throw error;
-    await fs.writeFile(file, value, "utf8");
+    if (!before || (await stat())) await fs.writeFile(file, value, "utf8");
+  } finally {
+    if (!done) await fs.rm(temporary, { force: true }).catch(() => {});
   }
 }
 

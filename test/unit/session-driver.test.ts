@@ -122,12 +122,39 @@ describe("default session driver", () => {
   });
 
   test("works where file modes can't be changed", async () => {
-    const driver = sessionDriver({ base: newBase() });
-    spies.push(spyOn(fs, "chmod").mockRejectedValue(errno("ENOTSUP")));
+    const base = newBase();
+    const driver = sessionDriver({ base });
     await driver.setItem("id", "old");
+    await fs.chmod(path.join(base, "id"), 0o666);
+    const chmod = spyOn(fs, "chmod").mockRejectedValue(errno("ENOTSUP"));
+    spies.push(chmod);
     await driver.setItem("id", "new");
+    // Windows only has a read-only flag, so the modes never differ there.
+    if (process.platform !== "win32") expect(chmod).toHaveBeenCalled();
     expect(await driver.getItem("id")).toBe("new");
+    expect(await fs.readdir(base)).toEqual(["id"]);
   });
+
+  for (const refusals of [1, Infinity]) {
+    test(`a session removed after ${refusals} refused replacements stays removed`, async () => {
+      const base = newBase();
+      const driver = sessionDriver({ base });
+      await driver.setItem("id", "old");
+      const rename = fs.rename;
+      let calls = 0;
+      spies.push(
+        spyOn(fs, "rename").mockImplementation(async (from, to) => {
+          calls++;
+          if (calls > refusals) return rename(from, to);
+          if (refusals === 1 || calls === 5) await driver.removeItem("id");
+          throw errno("EPERM");
+        }),
+      );
+      await driver.setItem("id", "new");
+      expect(await driver.getItem("id")).toBeNull();
+      expect(await fs.readdir(base)).toEqual([]);
+    });
+  }
 
   test("retries a file that is briefly open elsewhere", async () => {
     const base = newBase();
