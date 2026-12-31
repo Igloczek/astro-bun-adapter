@@ -583,6 +583,30 @@ async function testSignalDuringStartup() {
   }
 }
 
+/**
+ * Astro runs `GET` for a `HEAD` request and drops the body. An endpoint that
+ * stops only on `request.signal` must stop then, and when a visitor leaves.
+ */
+async function assertEndpointsStop(baseUrl: string) {
+  const url = `${baseUrl}/api/events`;
+  const open = async () => (await fetch(`${url}?open`)).json();
+
+  const head = await fetch(url, { method: "HEAD" });
+  assert.equal(head.status, 200);
+  assert.equal(head.headers.get("content-type"), "text/event-stream");
+  // Longer than the endpoint's interval: a timer left running throws.
+  await Bun.sleep(200);
+  assert.equal(await open(), 0, "an endpoint must stop after HEAD");
+
+  const client = new AbortController();
+  const response = await fetch(url, { signal: client.signal });
+  assert.equal(response.status, 200);
+  assert.equal(await open(), 1);
+  client.abort();
+  await Bun.sleep(200);
+  assert.equal(await open(), 0, "an endpoint must stop when a visitor leaves");
+}
+
 /** Sends part of a form body, then closes the connection. */
 async function leaveDuringBody(baseUrl: string) {
   const { host, hostname, port } = new URL(baseUrl);
@@ -1149,12 +1173,13 @@ async function rawRequest(
   extraHeaders: Record<string, string> = {},
   host = "localhost",
   localAddress = "127.0.0.1",
+  method = "GET",
 ) {
   return new Promise<{ status: number; head: string; body: string }>(
     (resolve, reject) => {
       let response = "";
       const headers = [
-        `GET ${requestPath} HTTP/1.1`,
+        `${method} ${requestPath} HTTP/1.1`,
         `Host: ${host}`,
         ...Object.entries(extraHeaders).map(
           ([name, value]) => `${name}: ${value}`,
@@ -1485,6 +1510,59 @@ async function assertUntrustedHostIgnored(baseUrl: string) {
   );
 }
 
+/**
+ * GHSA-4rw4-h27f-gc2w, in @astrojs/node: a request target that is not a path
+ * must not replace the host of Astro.url.
+ */
+async function assertRequestTargetKeepsHost(baseUrl: string) {
+  const port = Number(new URL(baseUrl).port);
+  for (const target of [
+    "http://evil.example/",
+    "munity:///",
+    ".evil.example/",
+    "@evil.example/",
+    ":80@evil.example/",
+  ]) {
+    const { status, body } = await rawRequest(
+      port,
+      target,
+      {},
+      "cringe-o-meter.com",
+    );
+    if (status === 400) continue;
+    assert.equal(status, 200, `request target ${target}`);
+    assert.match(
+      body,
+      /data-origin="http:\/\/cringe-o-meter\.com"/,
+      `request target ${target} changed the host of Astro.url`,
+    );
+  }
+}
+
+/**
+ * GHSA-q4cm-4mx5-px2g, in @astrojs/node: with `staticHeaders`, a method the
+ * Fetch API refuses must not stop the server.
+ */
+async function assertSurvivesForbiddenMethods(baseUrl: string) {
+  const port = Number(new URL(baseUrl).port);
+  for (const method of ["TRACE", "CONNECT"]) {
+    for (const requestPath of ["/", "/static"]) {
+      const { status } = await rawRequest(
+        port,
+        requestPath,
+        {},
+        "localhost",
+        "127.0.0.1",
+        method,
+      );
+      assert.ok(status < 500, `${method} ${requestPath} answered ${status}`);
+    }
+  }
+  const response = await fetch(`${baseUrl}/static`);
+  await response.arrayBuffer();
+  assert.equal(response.status, 200, "the server must keep running");
+}
+
 async function assertPrerenderedRouting(baseUrl: string) {
   let response = await fetch(`${baseUrl}/data/unknown.json`);
   assert.equal(
@@ -1551,6 +1629,34 @@ async function assertActionNameNotDoubleDecoded(baseUrl: string) {
       `a double-encoded action name ran past middleware: ${actionPath}`,
     );
     assert.doesNotMatch(body, /admin pong/, `${actionPath} ran the action`);
+  }
+}
+
+/**
+ * GHSA-gpc7-gg9f-5q7r: middleware that refuses an action by its exact name
+ * must see that name when the request adds a trailing slash. Needs a build
+ * whose `trailingSlash` is not "never".
+ */
+async function assertActionNameWithoutSlash(baseUrl: string) {
+  for (const [actionPath, expected] of [
+    ["/_actions/purge", 403],
+    ["/_actions/purge/", 403],
+    ["/?_action=purge", 403],
+    ["/?_action=purge/", 403],
+    // Not refused, so the slash itself doesn't stop an action.
+    ["/_actions/like/", 200],
+  ] as const) {
+    const response = await fetch(`${baseUrl}${actionPath}`, {
+      method: "POST",
+      headers: { origin: baseUrl },
+      body: new FormData(),
+    });
+    await response.arrayBuffer();
+    assert.equal(
+      response.status,
+      expected,
+      `${actionPath} did not get the answer of its action's rule`,
+    );
   }
 }
 
@@ -2202,6 +2308,7 @@ async function testStandalone() {
     assert.match(home, /data-origin="https:\/\/127\.0\.0\.1:\d+"/);
     await assertCoolifyOrigin(runner.baseUrl);
     await assertUntrustedHostIgnored(runner.baseUrl);
+    await assertRequestTargetKeepsHost(runner.baseUrl);
     await assertForwardedAddress(runner.baseUrl);
     await assertPrerenderedRouting(runner.baseUrl);
     const pixelHref = await hashedPixelHref(
@@ -2222,6 +2329,7 @@ async function testStandalone() {
     await assertLargeSvgArrives(runner.baseUrl, path.join(relocated, "client"));
     await assertActionNameNotDoubleDecoded(runner.baseUrl);
     await assertServerIsland(runner.baseUrl);
+    await assertEndpointsStop(runner.baseUrl);
 
     response = await fetch(`${runner.baseUrl}/session`);
     assert.equal(response.status, 200);
@@ -2328,6 +2436,7 @@ async function testStandalone() {
     await assertEncodedPrerenderedHeaders(port);
     await assertErrorPageHeaders(runner.baseUrl);
     await assertAssetCacheHeaders(runner.baseUrl, pixelHref);
+    await assertSurvivesForbiddenMethods(runner.baseUrl);
 
     // trailingSlash "never" drops the slash of a directory, but "//static/"
     // must not become "Location: //static", which browsers read as a host.
@@ -2509,13 +2618,6 @@ async function testErrorPageDirectories() {
   }
 }
 
-async function installedAstroVersion() {
-  const { version } = (await Bun.file(
-    path.join(site, "node_modules/astro/package.json"),
-  ).json()) as { version: string };
-  return version;
-}
-
 /** Files under `directory` whose contents include `needle`. */
 async function filesContaining(directory: string, needle: string) {
   const entries = await readdir(directory, {
@@ -2540,16 +2642,10 @@ async function linkModules(modules: string) {
   }
 }
 
-// Astro 7.5's portable build output: build in one directory, run `dist/` from
+// Astro's portable build output: build in one directory, run `dist/` from
 // another with its own node_modules next to it, as a CI artifact or a Docker
 // stage copy does. Nothing may still point at the build directory.
 async function testPortableOutput() {
-  const version = await installedAstroVersion();
-  if (Bun.semver.order(version, "7.5.0") < 0) {
-    // Astro itself located the build output by absolute path before 7.5.
-    console.log(`Skipping the portable output check: Astro ${version}.`);
-    return;
-  }
   const deployed = path.join(temporary, "deployed");
   const modules = path.join(deployed, "node_modules");
   await linkModules(modules);
@@ -2663,6 +2759,7 @@ async function testGenericImageEndpoint() {
   try {
     const baseUrl = `http://127.0.0.1:${port}`;
     await waitFor(`${baseUrl}/api/worker`);
+    await assertActionNameWithoutSlash(baseUrl);
     await assertImageLoads(baseUrl, "/api/pixel.png");
     await assertImageIgnoresHost(baseUrl, "/api/pixel.png");
     await assertImageRouteIsNotASource(baseUrl, "/api/pixel.png");
@@ -2718,6 +2815,7 @@ async function testNodeImageEndpoint() {
       path.join(site, "dist"),
     );
     await assertImageDataUriRefused(runner.baseUrl);
+    await assertActionNameWithoutSlash(runner.baseUrl);
   } finally {
     await runner.stop();
   }
@@ -2788,7 +2886,7 @@ async function testBasePathImages(base: string, serverDir: string) {
   }
 }
 
-async function testResolvedImageRoute(islandPrefix?: string) {
+async function testResolvedImageRoute(islandPrefix: string) {
   const runner = await startRunner("standalone", "dist/server/entry.mjs");
   try {
     await assertServerIsland(runner.baseUrl, islandPrefix);
@@ -2818,7 +2916,7 @@ async function testResolvedImageRoute(islandPrefix?: string) {
   }
 }
 
-// Astro 7.5's @astrojs/image-napi service (a native addon) and SQLite
+// The @astrojs/image-napi service (a native addon) and SQLite
 // collection storage, whose entries the server reads on demand, through the
 // standalone server and the Fetch handler.
 async function testImageNapiAndCollectionStorage() {
@@ -3100,6 +3198,7 @@ async function testMiddleware() {
     assert.match(html, /data-origin="https:\/\/127\.0\.0\.1:\d+"/);
     await assertCoolifyOrigin(runner.baseUrl);
     await assertUntrustedHostIgnored(runner.baseUrl);
+    await assertRequestTargetKeepsHost(runner.baseUrl);
     await assertForwardedAddress(runner.baseUrl);
     await assertPrerenderedRouting(runner.baseUrl);
     // Read from disk, although this server serves no static files.
@@ -3113,6 +3212,7 @@ async function testMiddleware() {
     await assertImageDataUriRefused(runner.baseUrl);
     await assertActionNameNotDoubleDecoded(runner.baseUrl);
     await assertServerIsland(runner.baseUrl);
+    await assertEndpointsStop(runner.baseUrl);
 
     response = await fetch(`${runner.baseUrl}/api/echo`, {
       method: "POST",
@@ -3206,19 +3306,13 @@ try {
   });
   await testBasePathImages("/docs/_images", "my sérver");
 
-  // Astro 7.5's serverIslands.routePrefix rides along with this build.
-  const islandPrefix =
-    Bun.semver.order(await installedAstroVersion(), "7.5.0") < 0
-      ? undefined
-      : "/app1/_internal-islands/";
-  if (!islandPrefix) {
-    console.log("Skipping the server island routePrefix check: Astro < 7.5.");
-  }
+  // serverIslands.routePrefix rides along with this build.
+  const islandPrefix = "/app1/_internal-islands/";
   await run(["bunx", "astro", "build"], site, {
     ADAPTER_MODE: "standalone",
     FIXTURE_IMAGE_ROUTE: "/images/index.ts",
     FIXTURE_NO_IMAGE_LIMIT: "1",
-    ...(islandPrefix ? { FIXTURE_ISLAND_PREFIX: islandPrefix } : {}),
+    FIXTURE_ISLAND_PREFIX: islandPrefix,
   });
   await testResolvedImageRoute(islandPrefix);
 
@@ -3231,12 +3325,14 @@ try {
   await run(["bunx", "astro", "build"], site, {
     ADAPTER_MODE: "middleware",
     FIXTURE_IMAGE_ENTRYPOINT: "astro/assets/endpoint/generic",
+    FIXTURE_TRAILING_SLASH: "ignore",
   });
   await testGenericImageEndpoint();
 
   await run(["bunx", "astro", "build"], site, {
     ADAPTER_MODE: "standalone",
     FIXTURE_IMAGE_ENTRYPOINT: "astro/assets/endpoint/node",
+    FIXTURE_TRAILING_SLASH: "ignore",
   });
   await testNodeImageEndpoint();
 
@@ -3253,30 +3349,23 @@ try {
   });
   await testErrorPageDirectories();
 
-  if (Bun.semver.order(await installedAstroVersion(), "7.5.0") < 0) {
-    console.log(
-      "Skipping the image-napi and collection storage checks: Astro < 7.5.",
-    );
-  } else {
-    // Not in package.json: the SQLite driver needs Astro 7.5, and the oldest
-    // supported job installs 7.4.
-    await run(
-      [
-        "bun",
-        "add",
-        "@astrojs/image-napi@^0.1.0",
-        "@astrojs/collection-storage-sqlite@^0.1.0",
-        "@libsql/client@^0.18.0",
-      ],
-      site,
-    );
-    await run(["bunx", "astro", "build"], site, {
-      ADAPTER_MODE: "standalone",
-      FIXTURE_IMAGE_NAPI: "1",
-      FIXTURE_COLLECTION_DB: "file:collections.db",
-    });
-    await testImageNapiAndCollectionStorage();
-  }
+  // Added last: every other build must work without these optional packages.
+  await run(
+    [
+      "bun",
+      "add",
+      "@astrojs/image-napi@^0.1.0",
+      "@astrojs/collection-storage-sqlite@^0.1.0",
+      "@libsql/client@^0.18.0",
+    ],
+    site,
+  );
+  await run(["bunx", "astro", "build"], site, {
+    ADAPTER_MODE: "standalone",
+    FIXTURE_IMAGE_NAPI: "1",
+    FIXTURE_COLLECTION_DB: "file:collections.db",
+  });
+  await testImageNapiAndCollectionStorage();
 
   console.log(`Integration passed with Astro ${astroVersion}`);
 } finally {

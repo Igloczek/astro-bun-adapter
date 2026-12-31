@@ -30,7 +30,7 @@ These belong to the reverse proxy or CDN, only help static sites, or have nothin
 
 ## Constraints
 
-- Support every Astro 7 release from 7.4.14, and Bun 1.4.5 or newer. CI tests the oldest and newest. Floors rise only for a published advisory (the playbook's security floor); `test/unit/supported-versions.test.ts` keeps `package.json`, CI and the docs in step.
+- Support every Astro 7 release from 7.5.4, and Bun 1.4.5 or newer. CI tests the oldest and newest. Floors rise only for a published advisory (the playbook's security floor); `test/unit/supported-versions.test.ts` keeps `package.json`, CI and the docs in step.
 - Zero runtime dependencies.
 - Stay close to the upstream `@astrojs/node` integration contract, so Astro fixes carry over. Diverging from it is the maintainer's call.
 

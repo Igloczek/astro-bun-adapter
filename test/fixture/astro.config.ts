@@ -10,7 +10,7 @@ const imageRoute = process.env.FIXTURE_IMAGE_ROUTE;
 // Astro's own image endpoints, e.g. astro/assets/endpoint/node, which apps
 // can opt into instead of the adapter's default.
 const imageEntrypoint = process.env.FIXTURE_IMAGE_ENTRYPOINT;
-// Astro 7.5+ only: the @astrojs/image-napi service instead of Sharp, and
+// The @astrojs/image-napi service instead of Sharp, and
 // SQLite collection storage (src/content.config.ts).
 const napiService = process.env.FIXTURE_IMAGE_NAPI
   ? (await import("@astrojs/image-napi")).napiImageService()
@@ -102,7 +102,6 @@ export default defineConfig({
         ? "preserve"
         : "directory",
   },
-  // Astro 7.5+ only: older releases have no serverIslands option.
   ...(process.env.FIXTURE_ISLAND_PREFIX
     ? { serverIslands: { routePrefix: process.env.FIXTURE_ISLAND_PREFIX } }
     : {}),
@@ -118,7 +117,8 @@ export default defineConfig({
     port: 4321,
     headers: { "x-adapter-preview": "active" },
   },
-  trailingSlash: "never",
+  trailingSlash:
+    process.env.FIXTURE_TRAILING_SLASH === "ignore" ? "ignore" : "never",
   // Source folders in the chunk names, some named like the output directories.
   ...(process.env.FIXTURE_CHUNK_FOLDERS
     ? {
