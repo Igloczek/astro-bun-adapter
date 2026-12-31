@@ -2,6 +2,22 @@
 
 All notable changes are documented here. This project follows Semantic Versioning.
 
+## 1.9.0 - 2026-12-31
+
+### Breaking
+
+- **Astro 7.5.4 or newer is required.** Older Astro releases have four security advisories. Three are fixed in 7.5.4, and the one about action names in 7.5.3:
+  - [GHSA-gpc7-gg9f-5q7r](https://github.com/withastro/astro/security/advisories/GHSA-gpc7-gg9f-5q7r): middleware that refuses an action by its exact `action.name` could be bypassed with a trailing slash, such as `/_actions/admin.deleteUser/`. Sites with `trailingSlash: "never"` were not affected.
+  - [GHSA-vc6h-vqwg-c3rj](https://github.com/withastro/astro/security/advisories/GHSA-vc6h-vqwg-c3rj): a JSON object from untrusted data, rendered in a template, JSX or MDX, could become an HTML element with the attacker's attributes instead of text.
+  - [GHSA-9wjq-c82m-jcjc](https://github.com/withastro/astro/security/advisories/GHSA-9wjq-c82m-jcjc): spreading an object with untrusted keys onto a framework component, such as `<Card {...data} />`, could inject HTML into the page.
+  - [GHSA-jhmh-4879-hhgp](https://github.com/withastro/astro/security/advisories/GHSA-jhmh-4879-hhgp): code execution in the development server (`astro dev`) through crafted `.astro` module IDs. Built sites were not affected.
+
+  Update Astro, then the adapter: `bun add astro@^7.5.4 @igloczek/astro-bun-adapter@latest`, and rebuild. In middleware, `action.name` no longer ends with a slash, so a rule that expects one, such as `action.name === "like/"`, needs the name without it. Dynamic redirects to an external URL, such as `"/ext/[slug]": "https://example.org/[slug]"`, now fill in their parameters.
+
+### Fixed
+
+- **A `HEAD` request to a streaming endpoint no longer stops the server.** This happened with Astro 7.5.4 and 7.5.5, for an endpoint that exports `GET` but not `HEAD`, sends data on a timer and cleans up only on `request.signal`, as many server-sent events endpoints do. One such request ended the process with `Controller is already closed`. Now `request.signal` is aborted after a `HEAD` request to such an endpoint, as with `@astrojs/node`, so timers and subscriptions stop. `astro dev` has the same problem in these Astro versions, and only an Astro update can fix it there.
+
 ## 1.8.4 - 2026-12-27
 
 ### Fixed

@@ -1,6 +1,6 @@
 {
   "name": "@igloczek/astro-bun-adapter",
-  "version": "1.8.4",
+  "version": "1.9.0",
   "description": "Run Astro SSR on Bun's native HTTP server",
   "type": "module",
   "license": "MIT",
@@ -61,11 +61,11 @@
     "prepack": "bun run build"
   },
   "peerDependencies": {
-    "astro": "^7.4.14"
+    "astro": "^7.5.4"
   },
   "devDependencies": {
     "@types/bun": "1.4.5",
-    "astro": "7.5.3",
+    "astro": "7.5.5",
     "oxfmt": "0.84.0",
     "oxlint": "1.99.0",
     "oxlint-tsgolint": "7.1.2000",

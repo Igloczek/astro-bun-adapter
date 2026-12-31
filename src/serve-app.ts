@@ -201,6 +201,25 @@ export function applyTrustedHost(
   return new Request(url, request);
 }
 
+/** Astro calls it, when set, on the request given to `app.render()`. */
+const ABORT_REQUEST = Symbol.for("astro.abortRequest");
+
+/**
+ * Astro runs `GET` for a `HEAD` request and drops the body. This lets it abort
+ * `request.signal` first, as on Node, so an endpoint that cleans up only on
+ * that signal stops. Bun owns the signal of its own request, so the app gets
+ * one that either side can abort. Not Astro's public API: a version that
+ * doesn't know the hook never calls it.
+ */
+function withAbortHook(request: Request) {
+  const controller = new AbortController();
+  const abortable = new Request(request, {
+    signal: AbortSignal.any([request.signal, controller.signal]),
+  });
+  Reflect.set(abortable, ABORT_REQUEST, () => controller.abort());
+  return abortable;
+}
+
 async function readErrorPageFromDisk(
   client: string,
   status: 404 | 500,
@@ -317,6 +336,8 @@ export function createAppHandler(
           clientAddress,
         );
       }
+      // Last: a rebuilt request would lose the hook.
+      if (incoming.method === "HEAD") incoming = withAbortHook(incoming);
       const renderOptions = {
         addCookieHeader: true,
         ...(clientAddress === undefined ? {} : { clientAddress }),

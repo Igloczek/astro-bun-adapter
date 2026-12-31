@@ -1,6 +1,6 @@
 import { getCollection } from "astro:content";
 
-// `content: false` needs Astro 7.5's experimental.collectionStorageDrivers.
+// `content: false` needs experimental.collectionStorageDrivers.
 export async function GET() {
   const notes = await getCollection({ name: "notes", content: false });
   return Response.json(
