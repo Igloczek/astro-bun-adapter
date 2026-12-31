@@ -2334,6 +2334,7 @@ async function testStandalone() {
     response = await fetch(`${runner.baseUrl}/session`);
     assert.equal(response.status, 200);
     assert.match(await response.text(), />bun<\/body>/);
+    await assertSessionSurvivesParallelRequests(runner.baseUrl);
 
     response = await fetch(`${runner.baseUrl}/static`);
     assert.equal(response.status, 200);
@@ -2691,6 +2692,40 @@ async function testPortableOutput() {
     assert.ok(response.headers.get("content-security-policy"));
   } finally {
     await runner.stop();
+  }
+}
+
+/**
+ * Parallel requests of one visitor, writing values of different lengths, must
+ * not damage the session file: Astro deletes a session it can't parse.
+ */
+async function assertSessionSurvivesParallelRequests(baseUrl: string) {
+  const request = async (query: string, cookie = "") => {
+    const response = await fetch(`${baseUrl}/api/session${query}`, {
+      headers: { cookie },
+    });
+    assert.equal(response.status, 200, "a request lost its session");
+    assert.deepEqual(await response.json(), { user: "ada" });
+    return response.headers.get("set-cookie")?.split(";", 1)[0] ?? "";
+  };
+  const visit = async () => {
+    const cookie = await request("?login&size=6000");
+    for (const [first, second] of [
+      [200, 3000],
+      [5000, 100],
+      [150, 187],
+    ]) {
+      await Promise.all([
+        request(`?size=${first}`, cookie),
+        request("", cookie),
+        request(`?size=${second}`, cookie),
+        request("", cookie),
+      ]);
+      await request("", cookie);
+    }
+  };
+  for (let round = 0; round < 40; round++) {
+    await Promise.all(Array.from({ length: 5 }, visit));
   }
 }
 

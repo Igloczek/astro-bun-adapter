@@ -1,8 +1,17 @@
+import { fileURLToPath } from "node:url";
+
 import type { Options, VitePlugin } from "./types.js";
-import { PACKAGE_NAME } from "./config.js";
+import { PACKAGE_NAME, toPosix } from "./config.js";
 
 const VIRTUAL_CONFIG_ID = "virtual:igloczek-astro-bun-adapter:config";
 const RESOLVED_VIRTUAL_CONFIG_ID = `\0${VIRTUAL_CONFIG_ID}`;
+/**
+ * The default session driver. Astro records the driver's entrypoint in the
+ * build, so a virtual ID keeps the build machine's path out of it.
+ * Typed as `string` to keep the ID out of the published declarations.
+ */
+export const SESSION_DRIVER_ID: string =
+  "virtual:igloczek-astro-bun-adapter:session-driver";
 const SERVER_ENVIRONMENTS = new Set(["ssr", "prerender", "astro"]);
 
 const UNSAFE_CHARS: Record<string, string> = {
@@ -28,9 +37,15 @@ export function createConfigPlugin(config: Options): VitePlugin {
       }
     },
     resolveId: {
-      filter: { id: new RegExp(`^${VIRTUAL_CONFIG_ID}$`) },
-      handler() {
-        return RESOLVED_VIRTUAL_CONFIG_ID;
+      filter: {
+        id: new RegExp(`^(?:${VIRTUAL_CONFIG_ID}|${SESSION_DRIVER_ID})$`),
+      },
+      handler(id) {
+        return id === SESSION_DRIVER_ID
+          ? toPosix(
+              fileURLToPath(new URL("./session-driver.js", import.meta.url)),
+            )
+          : RESOLVED_VIRTUAL_CONFIG_ID;
       },
     },
     load: {
