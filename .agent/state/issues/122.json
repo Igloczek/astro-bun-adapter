@@ -77,7 +77,8 @@
     "reason": "completed",
     "own": true,
     "comment": "https://github.com/Igloczek/astro-bun-adapter/issues/122#issuecomment-8247444516",
-    "release": "v1.6.2"
+    "release": "v1.6.2",
+    "githubClosedAt": "2026-12-31T07:19:31Z"
   },
   "history": [
     {
@@ -149,6 +150,11 @@
       "at": "2026-12-31T07:19:33Z",
       "by": "workflow:c02554a9ab685cb9d9452474b0733898",
       "action": "own-done"
+    },
+    {
+      "at": "2026-12-31T07:19:36Z",
+      "by": "workflow:c02554a9ab685cb9d9452474b0733898",
+      "action": "closed at"
     }
   ],
   "pending": {
