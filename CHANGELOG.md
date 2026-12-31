@@ -2,6 +2,14 @@
 
 All notable changes are documented here. This project follows Semantic Versioning.
 
+## 1.9.1 - 2026-12-31
+
+### Fixed
+
+- **Overlapping requests of one visitor no longer destroy the session.** With the default filesystem sessions, a request that saved the session while another one read or saved it could damage the session file. One request then failed with `The session data could not be parsed`, and the visitor lost the session, for example by being logged out. This could also happen with several processes on one port. Now a session file is always replaced as a whole. Existing sessions keep working, and no setting needs to change. A session driver you set yourself, including Astro's `sessionDrivers.fsLite()`, works as before.
+
+When two requests save the session at the same time, the last one still wins, with any session driver.
+
 ## 1.9.0 - 2026-12-31
 
 ### Breaking
