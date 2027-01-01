@@ -41,6 +41,12 @@
       "by": "workflow:962c5b24ed1d53e2035c0917e2c1a0c7",
       "text": "Take both bumps (oxfmt 0.85.0, oxlint 1.100.0), but not by merging #145 as it is: its bun.lock drops the `libc` fields. Supersede it with our own pull request that makes the same bumps and keeps those fields, then close #145 with a link once ours is merged.",
       "evidence": "On head 9ed6b82, bun.lock has 0 `libc` fields against 56 on main, and both tests in test/unit/lockfile.test.ts fail in CI. Format, lint and typecheck pass with the new versions. With the 56 fields restored from main's lockfile, the full scripts/verify passes locally (Bun 1.5.0, Astro 7.5.8). Precedent: #137 had the same problem and was superseded by #138."
+    },
+    {
+      "at": "2027-01-01T14:28:23Z",
+      "by": "workflow:276044bc5082d5427676be496d8d31d3",
+      "text": "Take both bumps (oxfmt 0.85.0, oxlint 1.100.0), but not by merging #145 as it is: its bun.lock drops the `libc` fields. Supersede it with our own pull request that makes the same bumps and keeps those fields, then close #145 with a link once ours is merged.",
+      "evidence": "Carried out: #146 merged as fa420ac with both bumps and all 56 `libc` fields in bun.lock. test/unit/lockfile.test.ts passes on that commit, all six required checks passed on #146, and CI and CodeQL passed on main. #145 is closed with a link to #146."
     }
   ],
   "flags": [],
@@ -76,6 +82,11 @@
       "at": "2027-01-01T14:26:07Z",
       "by": "workflow:276044bc5082d5427676be496d8d31d3",
       "action": "claim"
+    },
+    {
+      "at": "2027-01-01T14:28:23Z",
+      "by": "workflow:276044bc5082d5427676be496d8d31d3",
+      "action": "position"
     }
   ]
 }
