@@ -17,10 +17,11 @@ Since 7.5.4 (withastro/astro#19192) it cancels that body, and first calls the fu
 - **Aborting after `app.render()` instead is not enough:** Astro closes the stream first, so
   middleware that works on after `next()` leaves time for the timer to throw.
 - **It is set last:** `new Request(request)` drops symbols, so nothing may rebuild the request after it.
-- **The hook matters while 7.5.4 and 7.5.5 are supported:** if it isn't called there, one `HEAD` can end
-  the process as above. withastro/astro#19200 (merged 2026-12-30, after 7.5.5) makes Astro give a
-  `HEAD` request without the hook a signal it can abort itself. On releases with it, `assertEndpointsStop`
-  in `scripts/integration.ts` passes without our hook too, so only the job on the oldest supported Astro
-  guards the hook. Reconsider `withAbortHook` once the floor includes that fix.
-- **`astro dev` crashes the same way on 7.5.4 and 7.5.5.** The adapter doesn't serve it, so only that
-  Astro fix helps.
+- **Every supported Astro works without the hook since the floor is 7.5.7.** From 7.5.6
+  (withastro/astro#19200) Astro gives a `HEAD` request without the hook a signal it can abort itself,
+  and with the hook it uses ours. Measured on 2027-01-01 with the built fixture: without the hook one
+  `HEAD` ended the process on 7.5.5 and did nothing on 7.5.8, also through a `next()` rewrite. So
+  `assertEndpointsStop` in `scripts/integration.ts` passes without the hook in every job, and only
+  `test/unit/head-abort.test.ts` guards it. The hook is harmless and is what `@astrojs/node` does, so
+  the 7.5.7 raise kept it; `withAbortHook` can go in a change of its own.
+- **`astro dev` crashed the same way on 7.5.4 and 7.5.5**, fixed by the same Astro change.

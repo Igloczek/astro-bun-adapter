@@ -8,7 +8,7 @@ Reviewed 2026-12-12 when the floor went to 7.4.14 (#80), and again for every fea
 - `experimental.collectionStorageDrivers` with `sqlite({ url })` from `@astrojs/collection-storage-sqlite` (`@libsql/client`) works on Bun, although Astro's docs say the SQLite driver "only runs in Node.js". `content: false` on `getCollection`/`getEntry` returns entries without `body` and `rendered`. A relative `file:` URL is embedded verbatim and opened from the **working directory** at runtime, not from `dist/`; started from another directory, libSQL creates an empty database there and every read fails with `could not find the snapshot`. `@astrojs/node` on Node behaves the same, and Astro's docs say relative paths start from the folder where you run Astro, so this is upstream behaviour, documented in the README next to portable output.
 - The packed fixture covers both: `testImageNapiAndCollectionStorage` in `scripts/integration.ts` adds the two packages with `bun add` (not `package.json`, so every other build runs without these optional packages), builds once, and checks a napi `/_image` request, an entry read from the database and `content: false`, with the server started from another directory in standalone and Fetch handler mode. The fixture's `src/content.config.ts` uses the bundled data store when `FIXTURE_COLLECTION_DB` is unset.
 - `experimental.collectionMetadata` (`getCollectionsMetadata()`, `astro:collections:resolved`) is build-time metadata served from the bundle; `getCollectionsMetadata()` works in on-demand routes with no adapter involvement.
-- `@astrojs/node` 11.2.0 declares `astro: ^7.5.0`. This adapter's floor is the oldest release without a published advisory (`decisions/2026-10-25-raise-floors-for-vulnerabilities.md`), 7.5.4 since 2026-12-31.
+- `@astrojs/node` 11.2.0 declares `astro: ^7.5.0`. This adapter's floor is the oldest release without a published advisory (`decisions/2026-10-25-raise-floors-for-vulnerabilities.md`), 7.5.7 since 2027-01-01.
 - 7.5.0 also fixes `security.allowedDomains` entries with a `port` rejecting requests whose `X-Forwarded-Proto` differs, and custom `500.astro` pages being streamed for thrown errors; both are upstream-only.
 - 7.5.1 has only CLI (`--background --root`) and `astro add` fixes.
 
@@ -27,3 +27,11 @@ Reviewed 2026-12-31. The packed fixture passes on both. 7.5.4 (withastro/astro#1
 
 - GHSA-4rw4-h27f-gc2w (a request target that is not a path changes the host of `Astro.url`): Bun answers `400` to targets such as `munity:///reset`, `.evil.com/x` and `@evil.com/x`, and for `http://evil.com/x` keeps the host of the `Host` header. `assertRequestTargetKeepsHost`.
 - GHSA-q4cm-4mx5-px2g (a method the Fetch API refuses, such as `TRACE`, crashes the server with `staticHeaders`): Bun builds the `Request` itself, and the server stays up. `assertSurvivesForbiddenMethods`.
+
+## Astro 7.5.6, 7.5.7 and 7.5.8
+
+Reviewed 2027-01-01; no adapter change needed.
+
+- 7.5.6 (withastro/astro#19200) gives a `HEAD` request without the abort hook a signal Astro can abort. With the hook, as here, nothing changes: `head-requests-abort-signal.md`.
+- 7.5.7 rebuilds the context after a `next()` rewrite, so actions and endpoints get the `url`, `request`, `routePattern` and `params` of the target route. The adapter passes `routeData` of the original request to `app.render()`, and Astro replaces it on a rewrite. An app that rewrites for another reason, such as a locale, must keep `?_action=` in the new URL (`next("/route" + context.url.search)`): checked on 7.5.6 and 7.5.7, without it the page answers `200` and the form's action no longer runs. A rewrite that turns a request away must not keep it, or the action runs again. `assertRewrittenEndpoint` checks it in standalone and middleware mode.
+- 7.5.8 only fixes the removal of slot wrappers around framework component content.
