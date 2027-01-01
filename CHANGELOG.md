@@ -2,6 +2,17 @@
 
 All notable changes are documented here. This project follows Semantic Versioning.
 
+## 1.10.0 - 2027-01-01
+
+### Breaking
+
+- **Astro 7.5.7 or newer is required.** Older Astro releases have three security advisories. The one about actions is fixed in 7.5.7. The other two are fixed in 7.5.5, except for the `<Code />` component, which needs 7.5.6:
+  - [GHSA-v2f4-925c-4gpg](https://github.com/withastro/astro/security/advisories/GHSA-v2f4-925c-4gpg): middleware that turns a request away by rewriting it, such as `return next("/login")`, did not stop the action the request was for. Anyone could run it. Middleware that returns a response or a redirect, and actions that check access themselves, were not affected.
+  - [GHSA-j5fq-ph8w-w355](https://github.com/withastro/astro/security/advisories/GHSA-j5fq-ph8w-w355): untrusted text in an attribute inside `<noscript>` or `<iframe>` could inject HTML into the page.
+  - [GHSA-9f8w-mgxw-835f](https://github.com/withastro/astro/security/advisories/GHSA-9f8w-mgxw-835f): untrusted text in an attribute inside the slot content of a framework component without a `client:*` directive could inject HTML into the page.
+
+  Update Astro, then the adapter: `bun add astro@^7.5.7 @igloczek/astro-bun-adapter@latest`, and rebuild. An endpoint that middleware reaches with `next("/other/route")` now gets the `url`, `request`, `routePattern` and `params` of that route, not of the original request. After such a rewrite, an action runs only if the new URL still names it: where a page behind a rewrite posts a form to an action, keep the query, as in `next("/other/route" + context.url.search)`. Never keep it in a rewrite that turns a request away, or the action runs again. `astro dev` no longer crashes when a `HEAD` request reaches a streaming endpoint that cleans up only on `request.signal`.
+
 ## 1.9.1 - 2026-12-31
 
 ### Fixed

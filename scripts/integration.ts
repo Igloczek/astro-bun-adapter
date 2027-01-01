@@ -587,9 +587,12 @@ async function testSignalDuringStartup() {
  * Astro runs `GET` for a `HEAD` request and drops the body. An endpoint that
  * stops only on `request.signal` must stop then, and when a visitor leaves.
  */
-async function assertEndpointsStop(baseUrl: string) {
-  const url = `${baseUrl}/api/events`;
-  const open = async () => (await fetch(`${url}?open`)).json();
+async function assertEndpointsStop(
+  baseUrl: string,
+  requestPath = "/api/events",
+) {
+  const url = `${baseUrl}${requestPath}`;
+  const open = async () => (await fetch(`${baseUrl}/api/events?open`)).json();
 
   const head = await fetch(url, { method: "HEAD" });
   assert.equal(head.status, 200);
@@ -1660,6 +1663,73 @@ async function assertActionNameWithoutSlash(baseUrl: string) {
   }
 }
 
+/**
+ * GHSA-v2f4-925c-4gpg: an action must not run when the last middleware turns
+ * its request away with a `next()` rewrite.
+ */
+async function assertRewriteStopsAction(baseUrl: string) {
+  const call = async (actionPath: string, body: BodyInit, cookie = "") => {
+    const response = await fetch(`${baseUrl}${actionPath}`, {
+      method: "POST",
+      headers: {
+        origin: baseUrl,
+        cookie,
+        ...(typeof body === "string"
+          ? { "content-type": "application/json" }
+          : {}),
+      },
+      body,
+    });
+    return { status: response.status, body: await response.text() };
+  };
+  const countRuns = async () => {
+    const page = await (await fetch(`${baseUrl}/login`)).text();
+    return Number(/data-runs="(\d+)"/.exec(page)?.[1]);
+  };
+  const before = await countRuns();
+  assert.ok(Number.isInteger(before), "the login page must show the runs");
+
+  for (const [actionPath, body] of [
+    ["/_actions/members.leave", "{}"],
+    ["/_actions/members.renew", new FormData()],
+    ["/account?_action=members.renew", new FormData()],
+  ] as const) {
+    const visitor = await call(actionPath, body);
+    assert.equal(
+      await countRuns(),
+      before,
+      `${actionPath} ran its action after middleware rewrote the request`,
+    );
+    assert.equal(visitor.status, 200, actionPath);
+    assert.match(visitor.body, /please log in/, actionPath);
+    assert.match(visitor.body, /data-path="\/login"/, actionPath);
+  }
+
+  // Not turned away, so the same requests do run an action.
+  for (const [index, [actionPath, body]] of (
+    [
+      ["/_actions/members.leave", "{}"],
+      ["/account?_action=members.renew", new FormData()],
+    ] as const
+  ).entries()) {
+    const member = await call(actionPath, body, "member=1");
+    assert.equal(member.status, 200, actionPath);
+    assert.equal(await countRuns(), before + index + 1, actionPath);
+  }
+}
+
+/** An endpoint reached through a `next()` rewrite runs as its own route. */
+async function assertRewrittenEndpoint(baseUrl: string) {
+  const response = await fetch(`${baseUrl}/api/members/1`);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    params: { id: "7" },
+    request: "/api/visitors/7",
+    routePattern: "/api/visitors/[id]",
+    url: "/api/visitors/7",
+  });
+}
+
 const defaultIslandPrefix = "/_server-islands/";
 
 /**
@@ -2329,7 +2399,11 @@ async function testStandalone() {
     await assertLargeSvgArrives(runner.baseUrl, path.join(relocated, "client"));
     await assertActionNameNotDoubleDecoded(runner.baseUrl);
     await assertServerIsland(runner.baseUrl);
+    await assertRewriteStopsAction(runner.baseUrl);
+    await assertRewrittenEndpoint(runner.baseUrl);
     await assertEndpointsStop(runner.baseUrl);
+    // Reached through a rewrite, which rebuilds the request.
+    await assertEndpointsStop(runner.baseUrl, "/api/members/events");
 
     response = await fetch(`${runner.baseUrl}/session`);
     assert.equal(response.status, 200);
@@ -3247,7 +3321,11 @@ async function testMiddleware() {
     await assertImageDataUriRefused(runner.baseUrl);
     await assertActionNameNotDoubleDecoded(runner.baseUrl);
     await assertServerIsland(runner.baseUrl);
+    await assertRewriteStopsAction(runner.baseUrl);
+    await assertRewrittenEndpoint(runner.baseUrl);
     await assertEndpointsStop(runner.baseUrl);
+    // Reached through a rewrite, which rebuilds the request.
+    await assertEndpointsStop(runner.baseUrl, "/api/members/events");
 
     response = await fetch(`${runner.baseUrl}/api/echo`, {
       method: "POST",
