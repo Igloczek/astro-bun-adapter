@@ -30,7 +30,8 @@
           "by": "build-145",
           "test": "test/unit/lockfile.test.ts (fails 2/2 with the #145 lockfile, passes on #146); full scripts/verify passed locally and all required checks passed on #146 at c10fa59, whose tree is identical to fa420ac"
         }
-      ]
+      ],
+      "commit": "fa420acd9d97fc314e3de3db6897c47d351d75bb"
     }
   ],
   "positions": [
@@ -64,6 +65,11 @@
       "at": "2027-01-01T14:24:52Z",
       "by": "build-145",
       "action": "item set original"
+    },
+    {
+      "at": "2027-01-01T14:24:56Z",
+      "by": "build-145",
+      "action": "item commit original"
     }
   ]
 }
