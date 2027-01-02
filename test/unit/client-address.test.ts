@@ -25,6 +25,18 @@ describe("trusted proxies", () => {
     );
   });
 
+  test.each([
+    ["a forged client", "203.0.113.1"],
+    ["a trusted proxy as the last hop", "203.0.113.1, 10.0.0.1"],
+  ])("ignores %s from a peer outside the list", (_, forwarded) => {
+    const request = new Request("https://example.com", {
+      headers: { "x-forwarded-for": forwarded },
+    });
+    expect(resolveClientAddress(request, "198.51.100.1", ["10.0.0.1"])).toBe(
+      "198.51.100.1",
+    );
+  });
+
   test("selects the last untrusted hop behind a trusted proxy chain", () => {
     const request = new Request("https://example.com", {
       headers: {
